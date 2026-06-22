@@ -147,16 +147,264 @@ You can also use other services to expose your endpoint:
 
 Remember to always secure your endpoint appropriately when exposing it to the internet.
 
+---
 
-### Supported Endpoints
+## Claude Code Integration (Anthropic API)
 
-- `/v1/chat/completions` - Chat completions endpoint
-- `/v1/models` - Models listing endpoint
+The proxy exposes an Anthropic-compatible API endpoint at `/anthropic/v1/messages`, enabling you to use **Claude Code**, **Claude Desktop App**, and the **Anthropic SDK** with DeepSeek models as the backend.
 
-### Model Mapping
+### Setup
 
-- `gpt-4o` maps to DeepSeek's GPT-4o equivalent model
-- `deepseek-chat` for DeepSeek's native chat model
+Set these environment variables to point Claude Code to the proxy:
+
+**Linux / Mac:**
+
+```bash
+export ANTHROPIC_BASE_URL=http://localhost:9000/anthropic
+export ANTHROPIC_AUTH_TOKEN=<your DeepSeek API Key>
+export ANTHROPIC_MODEL=deepseek-v4-pro[1m]
+export ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-pro[1m]
+export ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-pro[1m]
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4-flash
+export CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4-flash
+export CLAUDE_CODE_EFFORT_LEVEL=max
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$env:ANTHROPIC_BASE_URL="http://localhost:9000/anthropic"
+$env:ANTHROPIC_AUTH_TOKEN="<your DeepSeek API Key>"
+$env:ANTHROPIC_MODEL="deepseek-v4-pro[1m]"
+$env:ANTHROPIC_DEFAULT_OPUS_MODEL="deepseek-v4-pro[1m]"
+$env:ANTHROPIC_DEFAULT_SONNET_MODEL="deepseek-v4-pro[1m]"
+$env:ANTHROPIC_DEFAULT_HAIKU_MODEL="deepseek-v4-flash"
+$env:CLAUDE_CODE_SUBAGENT_MODEL="deepseek-v4-flash"
+$env:CLAUDE_CODE_EFFORT_LEVEL="max"
+```
+
+Then run Claude Code:
+
+```bash
+cd /path/to/my-project
+claude
+```
+
+> **Note:** If exposing the proxy via tunnel, use your tunnel URL instead of `http://localhost:9000`.
+
+### Using the Anthropic SDK (Python)
+
+```python
+import anthropic
+
+client = anthropic.Anthropic(
+    api_key="<your DeepSeek API Key>",
+    base_url="http://localhost:9000/anthropic"
+)
+
+message = client.messages.create(
+    model="deepseek-v4-pro",
+    max_tokens=1000,
+    system="You are a helpful assistant.",
+    messages=[
+        {"role": "user", "content": [{"type": "text", "text": "Hello!"}]}
+    ]
+)
+print(message.content)
+```
+
+### Anthropic Model Mapping
+
+The proxy applies the same mapping as the DeepSeek Anthropic API:
+
+| Requested Model | DeepSeek Model |
+|----------------|----------------|
+| `claude-opus-*` | `deepseek-v4-pro` |
+| `claude-sonnet-*` | `deepseek-v4-flash` |
+| `claude-haiku-*` | `deepseek-v4-flash` |
+| `deepseek-v4-pro` | `deepseek-v4-pro` (passthrough) |
+| `deepseek-v4-flash` | `deepseek-v4-flash` (passthrough) |
+| *(any other)* | passthrough |
+
+### Authentication
+
+The Anthropic endpoint accepts two auth header formats:
+- `x-api-key: sk-...` (default for Anthropic SDK)
+- `Authorization: Bearer sk-...` (fallback)
+
+Both validate against `DEEPSEEK_API_KEY` from your `.env` file.
+
+---
+
+## API Reference — Endpoints Completos
+
+The proxy exposes **every DeepSeek API capability** on port 9000. Use `http://localhost:9000` (or your tunnel URL) as the OpenAI base URL in any client.
+
+### Endpoints
+
+| Método | Ruta Proxy | DeepSeek Target | Descripción |
+|--------|-----------|-----------------|-------------|
+| `POST` | `/v1/chat/completions` | `/chat/completions` | Chat completions (principal) |
+| `POST` | `/v1/completions` | `/beta/completions` | Prompt / FIM completions |
+| `POST` | `/v1/beta/completions` | `/beta/completions` | FIM Completion (Fill-In-the-Middle) |
+| `POST` | `/v1/beta/chat/completions` | `/beta/chat/completions` | Chat Prefix Completion (assistant `prefix: true`) |
+| `POST` | `/anthropic/v1/messages` | `/anthropic/v1/messages` | Anthropic Messages API — **Claude Code, Claude Desktop, SDK Anthropic** |
+| `POST` | `/anthropic/v1/messages/count_tokens` | `/anthropic/v1/messages/count_tokens` | Anthropic token counting |
+| `GET` | `/v1/models` | `/models` | Listado dinámico de modelos (proxy en tiempo real) |
+| `GET` | `/` | — | Dashboard de estado del proxy |
+| `POST` | `/api/shutdown` | — | Apagar el proxy gracefulmente |
+| `POST` | `/api/start-tunnel` | — | Iniciar ngrok/localtunnel |
+| `GET` | `/api/status` | — | Estado del proxy (JSON) |
+
+### Parámetros Soportados (passthrough completo)
+
+Todos los parámetros de la [API oficial de DeepSeek](https://api-docs.deepseek.com/api/create-chat-completion) se pasan a través **sin pérdida**:
+
+| Parámetro | Dónde se usa | Passthrough |
+|-----------|-------------|-------------|
+| `model` | `deepseek-v4-flash`, `deepseek-v4-pro` | ✅ (mapeado para compatibilidad Cursor) |
+| `messages` | sistema, usuario, asistente, tool | ✅ (role `function` → `tool` automático) |
+| `stream` | `true`/`false` | ✅ |
+| `stream_options.include_usage` | tokens en streaming | ✅ |
+| `temperature` | muestreo (0–2) | ✅ |
+| `top_p` | nucleus sampling | ✅ |
+| `max_tokens` | límite de generación | ✅ |
+| `stop` | secuencias de parada | ✅ |
+| `frequency_penalty` | (deprecated, se ignora) | ✅ (passthrough) |
+| `presence_penalty` | (deprecated, se ignora) | ✅ (passthrough) |
+| `response_format` | `{"type": "json_object"}` | ✅ |
+| `tools` | function calling | ✅ |
+| `tool_choice` | `auto`, `none`, `required`, o específico | ✅ |
+| `tool_choice[n].function.strict` | strict mode (beta) | ✅ |
+| `user_id` | aislamiento KVCache | ✅ |
+| `logprobs` | log probabilities | ✅ |
+| `top_logprobs` | top-k logprobs (≤20) | ✅ |
+| `thinking` | `{"type": "enabled/disabled"}` | ✅ (per-request, **nuevo**) |
+| `reasoning_effort` | `"high"`, `"max"` (o legacy: `low`, `medium`, `xhigh`) | ✅ (per-request, **nuevo**) |
+| `extra_body` | parámetros extra SDK | ✅ (se extrae automáticamente) |
+| `prefix` | en mensaje assistant (beta) | ✅ (passthrough a beta endpoint) |
+| `reasoning_content` | en mensaje assistant (beta) | ✅ (passthrough) |
+
+### Campos de Respuesta Preservados
+
+Toda la respuesta de DeepSeek se ha reenviado íntegramente, incluyendo:
+
+- `id`, `object`, `created`, `model`, `system_fingerprint`
+- `choices[].message.content`, `reasoning_content`, `tool_calls`, `role`
+- `choices[].logprobs.content`, `choices[].logprobs.reasoning_content`
+- `choices[].finish_reason` (incluye `tool_calls`, `insufficient_system_resource`, etc.)
+- `usage.prompt_tokens`, `completion_tokens`, `total_tokens`
+- `usage.prompt_cache_hit_tokens`, `prompt_cache_miss_tokens` (Context Caching)
+- `usage.completion_tokens_details.reasoning_tokens`
+- Streaming: `choices[].delta.content`, `reasoning_content`, `tool_calls`
+- Streaming: chunk final con `usage` (si `stream_options.include_usage: true`)
+
+### Thinking Mode — Control por Request
+
+El proxy respeta **por request** el modo thinking. Ya no es solo global:
+
+```bash
+# Thinking habilitado (alta calidad)
+curl http://localhost:9000/v1/chat/completions \
+  -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
+  -d '{
+    "model": "deepseek-v4-pro",
+    "messages": [{"role": "user", "content": "Razonamiento profundo"}],
+    "thinking": {"type": "enabled"},
+    "reasoning_effort": "high"
+  }'
+
+# Thinking deshabilitado (respuesta rápida)
+curl http://localhost:9000/v1/chat/completions \
+  -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
+  -d '{
+    "model": "deepseek-v4-flash",
+    "messages": [{"role": "user", "content": "Respuesta rápida"}],
+    "thinking": {"type": "disabled"}
+  }'
+```
+
+Si no se especifica `thinking`, el proxy aplica el valor de `DEEPSEEK_THINKING_ENABLED` en `.env`.
+
+### Ejemplos de Uso
+
+**Desde cualquier cliente OpenAI:**
+
+```python
+from openai import OpenAI
+client = OpenAI(
+    api_key="TU_DEEPSEEK_API_KEY",
+    base_url="http://localhost:9000/v1"
+)
+
+# Chat simple
+response = client.chat.completions.create(
+    model="deepseek-v4-flash",
+    messages=[{"role": "user", "content": "Hola"}]
+)
+
+# Con thinking mode
+response = client.chat.completions.create(
+    model="deepseek-v4-pro",
+    messages=[{"role": "user", "content": "Problema complejo"}],
+    extra_body={"thinking": {"type": "enabled"}},
+    reasoning_effort="max"
+)
+
+# FIM (Fill-in-the-Middle)
+response = client.completions.create(
+    model="deepseek-v4-pro",
+    prompt="def fib(a):",
+    suffix="    return fib(a-1) + fib(a-2)",
+    max_tokens=128
+)
+# Nota: usa client.base_url = "http://localhost:9000/v1/beta"
+# o el proxy auto-redirige /v1/completions al beta endpoint
+
+# Tool calling
+response = client.chat.completions.create(
+    model="deepseek-v4-pro",
+    messages=[{"role": "user", "content": "Tiempo en Madrid"}],
+    tools=[{
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "description": "Obtener clima",
+            "parameters": {
+                "type": "object",
+                "properties": {"location": {"type": "string"}},
+                "required": ["location"]
+            }
+        }
+    }]
+)
+
+# Chat Prefix Completion (beta)
+response = client.chat.completions.create(
+    model="deepseek-v4-pro",
+    messages=[
+        {"role": "user", "content": "Código quicksort"},
+        {"role": "assistant", "content": "```python\n", "prefix": True}
+    ],
+    stop=["```"]
+)
+```
+
+### Model Mapping (DeepSeek Variant)
+
+| Cursor Model Name | Actual DeepSeek Model | Notes |
+|---|---|---|
+| `deepseek-v4-flash` | `deepseek-v4-flash` | Passthrough directo (rápido, económico) |
+| `deepseek-v4-pro` | `deepseek-v4-pro` | Passthrough directo (premium, razonamiento) |
+| `gpt-4o` | `deepseek-v4-flash` | Mapeado para compatibilidad Cursor |
+| `deepseek-chat` | `deepseek-v4-flash` | Alias histórico |
+| `coder` | `deepseek-v4-flash` | Alias para código |
+| *(cualquier otro)* | **passthrough** | Se envía tal cual a DeepSeek |
+
+> **Novedad:** Modelos desconocidos ahora se pasan **sin mapear** a DeepSeek. Si en el futuro DeepSeek añade un nuevo modelo, funciona sin actualizar el proxy.
+
+### Model Mapping (OpenRouter Variant)
+
 - `deepseek/deepseek-chat` for OpenRouter's DeepSeek model
 
 ## Dependencies

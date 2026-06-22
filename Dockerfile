@@ -25,7 +25,7 @@ RUN if [ "$PROXY_VARIANT" = "openrouter" ]; then \
     elif [ "$PROXY_VARIANT" = "ollama" ]; then \
         CGO_ENABLED=0 GOOS=linux go build -o proxy proxy-ollama.go; \
     else \
-        CGO_ENABLED=0 GOOS=linux go build -o proxy proxy.go; \
+        CGO_ENABLED=0 GOOS=linux go build -tags deepseek -o proxy proxy.go; \
     fi
 
 # Final stage
