@@ -78,9 +78,9 @@ Usa la URL que te devuelva (debe ser `https://...`).
 
 **Settings → Models**
 
-1. **OpenAI API Key**: pega **la misma** clave que en `.env` (`DEEPSEEK_API_KEY`)
-   - El proxy compara Bearer token con esa variable; si no coinciden, responde 401.
-   - Activa el toggle de la sección.
+1. **OpenAI API Key**: toggle **ON** + pegá **la misma** `sk-...` que en `.env` (`DEEPSEEK_API_KEY`).
+   - El proxy compara el Bearer con esa variable; si no coinciden → 401.
+   - Si el override está ON y la key OFF, Cursor falla con modelos vacíos o “not valid”.
 
 2. **Override OpenAI Base URL**: activado  
    Valor (sustituye por tu URL del túnel):
@@ -91,17 +91,25 @@ Usa la URL que te devuelva (debe ser `https://...`).
 
    Importante: termina en `/v1`, sin barra extra al final.
 
-3. **Add Custom Model** — usa nombres que el proxy entiende:
-   - `deepseek-v4-flash` (modo chat rápido, recomendado)
-   - `deepseek-v4-pro` (modelo premium para tareas complejas)
-   - `gpt-4o` (alias que el proxy redirige a `deepseek-v4-flash`)
+3. **Add Custom Model** — preferí nombres del catálogo Cursor (BYOK).
+   Cursor a veces rechaza IDs custom **antes** de hablar con tu túnel:
 
-   No uses `deepseek/deepseek-v4-pro` aquí: ese ID es de OpenRouter, no de este proxy.
-   Tampoco uses `deepseek-chat` — ese nombre ya no existe como modelo real (el proxy lo mapea a `deepseek-v4-flash` internamente, pero es mejor usar el nombre exacto).
+   | Nombre en Cursor (Add Custom Model) | A qué va el proxy |
+   |---|---|
+   | `gpt-4o` | `deepseek-v4-flash` (rápido, recomendado) |
+   | `gpt-4.1` | `deepseek-v4-flash` |
+   | `o3` / `o1` | `deepseek-v4-pro` (premium / razonamiento) |
+
+   Si tu versión de Cursor acepta `deepseek-v4-flash` / `deepseek-v4-pro`, también sirven
+   (passthrough). Si ves **Model name is not valid**, usá la tabla de arriba.
+
+   No uses `deepseek/deepseek-v4-pro` (ID de OpenRouter). Evitá `deepseek-chat` como nombre
+   principal (alias legacy → flash).
 
 4. Desactiva temporalmente otros modelos custom conflictivos, pulsa **Verify**.
 
-5. En el chat elige **Agent** o Chat y el modelo `deepseek-v4-flash` (o `deepseek-v4-pro` si necesitas más capacidad de razonamiento).
+5. Abrí un **chat nuevo** y elegí `gpt-4o` (flash) u `o3` (pro). Los chats viejos a veces
+   cachean el model ID incorrecto.
 
 ## Nota sobre modelos
 
@@ -244,10 +252,97 @@ Si ves `Warning: .env file not found` pero justo después `Starting proxy server
 | Síntoma | Qué hacer |
 |--------|-----------|
 | 401 Unauthorized | La key en Cursor debe ser **idéntica** a `DEEPSEEK_API_KEY` en `.env` |
-| Model not found | Usa `deepseek-v4-flash` o `deepseek-v4-pro`, no nombres con prefijo `deepseek/` |
-| Verify falla / timeout | ¿Está Docker + proxy + túnel los tres activos? |
+| **Model name is not valid** (`deepseek-v4-pro`, etc.) | **No es el túnel.** Cursor valida el nombre en su lado y ni siquiera hace `POST` al proxy. Workaround: Add Custom Model `gpt-4o` (→ flash) u `o3`/`o1` (→ pro). Key OpenAI ON. Chat nuevo. |
+| Model not found (API DeepSeek) | Usá IDs/aliases de la tabla del Paso 4; no nombres con prefijo `deepseek/` |
+| Verify falla / timeout | ¿Está Docker + proxy + túnel los tres activos? Probá: `curl -sS https://TU.loca.lt/v1/models` → si responde JSON 401 del proxy, el túnel está OK |
+| Override ON pero chat no llega al proxy | Revisá `docker logs cursor-deepseek`: si no hay `POST /v1/chat/completions`, Cursor cortó antes (modelo inválido o key OFF) |
 | ngrok "browser warning" | En peticiones API a veces hace falta header `ngrok-skip-browser-warning: true` (Cursor a veces lo gestiona solo) |
 | Agent no usa tools | Prueba Chat primero; DeepSeek directo en Cursor es limitado sin proxy |
+
+### Cómo saber si el túnel “levanta” (checklist 30s)
+
+```bash
+# 1) Proxy local vivo (sin key → 401 del proxy = bien)
+curl -sS -w "\nHTTP:%{http_code}\n" http://127.0.0.1:9000/v1/models
+
+# 2) Mismo cuerpo vía túnel (si coincide, localtunnel está bien)
+curl -sS -w "\nHTTP:%{http_code}\n" https://TU-SUBDOMINIO.loca.lt/v1/models
+```
+
+Si ambos devuelven `{"error":"Missing or invalid Authorization header"}` con HTTP 401,
+**infra OK**. El error rojo de Cursor por model ID es otro problema (ver tabla arriba).
+
+### Debug en 4 capas (post-update Cursor)
+
+Cuando Cursor se actualiza, lo que más se rompe **no** es el proxy sino la config BYOK.
+Corré desde Git Bash:
+
+```bash
+cd f:/ignacio/Desktop/PROYECTOS/cursor-deepseek
+chmod +x debug-cursor.sh
+./debug-cursor.sh
+```
+
+| Capa | Qué mide | OK | Roto |
+|------|----------|-----|------|
+| 1 | Docker + `:9000` | HTTP 401 del proxy | container caído |
+| 2 | Túnel `loca.lt` | mismo 401 vía HTTPS | URL vieja / tunnel muerto |
+| 3 | `settings.json` | URL = túnel activo | desync tras relanzar launcher |
+| 4 | `docker logs` | hay `POST /v1/chat/completions` | **Cursor cortó antes** (modelo inválido) |
+
+Modo live (mandá un mensaje en Cursor mientras corre):
+
+```bash
+./debug-cursor.sh --watch
+```
+
+**Interpretación clave:** si capas 1–3 OK pero capa 4 muestra cero POST, el túnel **sí levanta**
+y el problema es 100% Cursor (nombre de modelo, key toggle OFF, o chat cacheado).
+
+#### Qué pasa típicamente al actualizar Cursor
+
+1. **Lista de modelos se resetea** — hay que re-agregar custom model.
+2. **OpenAI API Key toggle se apaga solo** tras un error (reportado en foro Cursor).
+3. **localtunnel cambia subdominio** — relanzar launcher; si no, URL stale en settings.
+4. **`deepseek-v4-pro` validado server-side** — Cursor lo rechaza; usar alias `gpt-4o` / `o3`.
+5. **Chats viejos cachean model ID** — siempre probá en chat nuevo.
+
+#### Árbol de decisión rápido
+
+```
+¿401 en curl al túnel?
+ ├─ NO → relanzar launcher / localtunnel
+ └─ SÍ → ¿POST en docker logs al mandar mensaje?
+      ├─ NO → Cursor (modelo/key/chat). Usar gpt-4o u o3
+      └─ SÍ → proxy/DeepSeek (401 key, 400 reasoning_content, etc.)
+```
+
+## Qué resolvió la comunidad (upstream + foro Cursor)
+
+Fuentes: [danilofalcao/cursor-deepseek issues](https://github.com/danilofalcao/cursor-deepseek/issues),
+[foro Cursor #160796](https://forum.cursor.com/t/ai-model-not-found-model-name-is-not-valid-deepseek-v4-pro/160796),
+[yxlao/deepseek-cursor-proxy](https://github.com/yxlao/deepseek-cursor-proxy).
+
+| Síntoma | Cómo lo resolvieron |
+|--------|---------------------|
+| Composer bloqueado / API key error | **Misma** `sk-` DeepSeek en Cursor + toggle ON + **Verify**. Endpoint **público** (no localhost). [#5](https://github.com/danilofalcao/cursor-deepseek/issues/5), [#2](https://github.com/danilofalcao/cursor-deepseek/issues/2) |
+| Curl al túnel OK, Cursor no | Modelo de prueba oficial del upstream: **`gpt-4o`** (no deepseek-*). Key toggle a veces se apaga solo tras error → reactivar. Atajo: `Ctrl+Shift+0` |
+| `Model name is not valid: deepseek-v4-pro` | Bug BYOK de Cursor (post-update / subagents). Staff: **actualizar Cursor**. Tras fix, el error desapareció. Si persiste: alias `gpt-4o`/`o3` |
+| `reasoning_content ... must be passed back` | Cursor no reenvía thinking en tool calls. Workaround: [yxlao/deepseek-cursor-proxy](https://github.com/yxlao/deepseek-cursor-proxy) o `DEEPSEEK_THINKING_ENABLED=false` |
+| Túnel inestable (loca.lt 503) | Upstream recomienda **Cloudflare Tunnel** o **ngrok**, no localtunnel. [#15](https://github.com/danilofalcao/cursor-deepseek/issues/15), [#29](https://github.com/danilofalcao/cursor-deepseek/issues/29) |
+| Requisito | **Cursor Pro** + saldo DeepSeek. Sin Pro, BYOK Agent/Composer no anda. |
+
+### Receta mínima que usa el autor del proxy
+
+```text
+OpenAI API Key:     sk-... (igual a DEEPSEEK_API_KEY)  + toggle ON
+Override Base URL:  https://TU-PUBLICO/v1
+Custom Model:       gpt-4o
+Verify → verde
+Chat nuevo → gpt-4o
+```
+
+Si Verify falla pero `curl` al túnel da 401 del proxy: el problema es Cursor (key OFF / modelo), no el túnel.
 
 ## Claude Code (Anthropic API)
 
@@ -337,3 +432,8 @@ docker stop cursor-deepseek
 ```
 
 O abre `http://localhost:9000/` en el navegador y usa el botón **⏹ Apagar proxy**.
+
+## evolucion
+
+- **2026-07-20**: Diagnóstico en vivo — túnel `loca.lt` y proxy `:9000` OK (mismo 401 sin auth). El error de Cursor `Model name is not valid: 'deepseek-v4-pro'` es validación BYOK del cliente (no llega `POST` al proxy). Docs + aliases `gpt-4o`/`gpt-4.1`→flash, `o1`/`o3`→pro; checklist en launcher.
+- **2026-07-20 (b)**: Investigación upstream `danilofalcao/cursor-deepseek` (#2,#5,#15,#29) + foro Cursor (#160796) + `yxlao/deepseek-cursor-proxy`. Receta oficial: key DeepSeek + Verify + modelo `gpt-4o`; post-update reactivar toggle; Cloudflare/ngrok preferible a localtunnel; reasoning_content → proxy de yxlao o thinking off.

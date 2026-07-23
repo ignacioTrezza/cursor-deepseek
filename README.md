@@ -396,12 +396,15 @@ response = client.chat.completions.create(
 |---|---|---|
 | `deepseek-v4-flash` | `deepseek-v4-flash` | Passthrough directo (rápido, económico) |
 | `deepseek-v4-pro` | `deepseek-v4-pro` | Passthrough directo (premium, razonamiento) |
-| `gpt-4o` | `deepseek-v4-flash` | Mapeado para compatibilidad Cursor |
+| `gpt-4o`, `gpt-4.1` | `deepseek-v4-flash` | Alias catálogo Cursor (BYOK) |
+| `o3`, `o1`, `o1-preview`, `o1-mini` | `deepseek-v4-pro` | Alias catálogo Cursor (BYOK) |
 | `deepseek-chat` | `deepseek-v4-flash` | Alias histórico |
 | `coder` | `deepseek-v4-flash` | Alias para código |
 | *(cualquier otro)* | **passthrough** | Se envía tal cual a DeepSeek |
 
 > **Novedad:** Modelos desconocidos ahora se pasan **sin mapear** a DeepSeek. Si en el futuro DeepSeek añade un nuevo modelo, funciona sin actualizar el proxy.
+>
+> **Cursor tip:** si ves `Model name is not valid: 'deepseek-v4-pro'`, el túnel puede estar bien — Cursor rechazó el ID antes del proxy. Usá `gpt-4o` / `o3` (ver `SETUP-CURSOR-ES.md`).
 
 ### Model Mapping (OpenRouter Variant)
 
@@ -425,3 +428,7 @@ response = client.chat.completions.create(
 ## License
 
 This project is licensed under the GNU General Public License v2.0 (GPLv2). See the [LICENSE.md](LICENSE.md) file for details.
+
+## evolucion
+
+- **2026-07-20**: Documented Cursor BYOK rejection of `deepseek-*` IDs; added catalog aliases `gpt-4.1`→flash and `o1`/`o3`→pro in `mapModel`. See `SETUP-CURSOR-ES.md`.

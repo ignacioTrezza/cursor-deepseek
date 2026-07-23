@@ -89,11 +89,13 @@ func init() {
 }
 
 // mapModel applies Cursor-compatible model mapping. Unknown models pass through unchanged.
+// Cursor BYOK often rejects deepseek-* IDs client-side ("Model name is not valid") before
+// the request reaches this proxy — prefer catalog aliases: gpt-4o/gpt-4.1 → flash, o1/o3 → pro.
 func mapModel(requestedModel string) string {
 	switch requestedModel {
-	case deepseekProModel:
+	case deepseekProModel, "o3", "o1", "o1-preview", "o1-mini":
 		return deepseekProModel
-	case deepseekChatModel, "deepseek-chat", "gpt-4o", "gpt4o", "coder", "":
+	case deepseekChatModel, "deepseek-chat", "gpt-4o", "gpt4o", "gpt-4.1", "gpt-4.1-mini", "coder", "":
 		return deepseekChatModel
 	default:
 		// Passthrough: unknown models are trusted and forwarded as-is.
