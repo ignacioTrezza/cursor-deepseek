@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "sdd-specs": {
+      "command": "node",
+      "args": ["tools/mcp-specs/src/index.js"],
+      "env": {
+        "SDD_DOCS_ROOT": "documentacion"
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": "1.0.0",
+  "ecosystems": {
+    "mi-eco": {
+      "name": "Nombre descriptivo del ecosistema",
+      "projects": {
+        "mi-spec-hub": {
+          "repo": "github.com/ORG/mi-spec-hub",
+          "type": "spec-hub",
+          "specsDir": "documentacion/producto",
+          "team": ["frontend", "backend", "producto"],
+          "rules": {
+            "enforcements": ["L4"],
+            "automations": ["A-PR-DoD", "A-DEPLOY-DOCS"]
+          },
+          "visibility": "public"
+        },
+        "mi-frontend": {
+          "repo": "github.com/ORG/mi-frontend",
+          "type": "code-repo",
+          "specHub": "mi-spec-hub",
+          "specsDir": "documentacion/producto",
+          "team": ["frontend"],
+          "visibility": "team"
+        }
+      }
+    }
+  }
+}

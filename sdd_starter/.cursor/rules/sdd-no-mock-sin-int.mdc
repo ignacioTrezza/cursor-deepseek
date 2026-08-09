@@ -1,0 +1,19 @@
+---
+description: SDD — no crear mocks/stubs de integración sin INT-* registrado
+globs:
+  - "src/**"
+  - "apps/**"
+  - "services/**"
+alwaysApply: false
+---
+
+# No mock / stub sin INT-*
+
+Al crear o editar **mocks, stubs o fakes** que simulen un contrato con otra capa (HTTP, BFF, eventos, DB remota):
+
+1. Debe existir una fila `INT-*` en `documentacion/desarrollo/comunicacion-<servicio>/pendientes-integracion.md` (o el path acordado del proyecto).
+2. El código o un comentario cercano debe **citar** ese `INT-*` (y los `SRS-*` que motiva, si aplican).
+3. Si el contrato ya está publicado: citar `API-*` en `documentacion/producto/CONTRATO-API.md` en lugar de abrir un INT nuevo.
+4. **No inventar** endpoints ni payloads “definitivos” en el mock: el mock es sustituto temporal del INT/API.
+
+Si falta el `INT-*`, crearlo (o usar el command `/nueva-int`) **antes** de dar por cerrado el mock.

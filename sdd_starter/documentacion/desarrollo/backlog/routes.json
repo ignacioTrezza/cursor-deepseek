@@ -1,0 +1,28 @@
+{
+  "roles": {
+    "frontend": {
+      "a": "frontend/a_frontend.md",
+      "de": "frontend/de_frontend.md"
+    },
+    "backend": {
+      "a": "backend/a_backend.md",
+      "de": "backend/de_backend.md"
+    },
+    "bff": {
+      "a": "bff/a_bff.md",
+      "de": "bff/de_bff.md"
+    },
+    "db": {
+      "a": "db/a_db.md",
+      "de": "db/de_db.md"
+    },
+    "qa": {
+      "a": "qa/a_qa.md",
+      "de": "qa/de_qa.md"
+    },
+    "producto": {
+      "a": "producto/a_producto.md",
+      "de": "producto/de_producto.md"
+    }
+  }
+}

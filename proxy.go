@@ -30,6 +30,8 @@ const (
 	deepseekAnthropicEndpoint  = "https://api.deepseek.com/anthropic"
 	deepseekChatModel          = "deepseek-v4-flash"
 	deepseekProModel           = "deepseek-v4-pro"
+	openRouterEndpoint         = "https://openrouter.ai/api/v1"
+	defaultVisionModel         = "google/gemma-4-26b-a4b-it:free"
 )
 
 var deepseekAPIKey string
@@ -46,6 +48,8 @@ var activeConfig Config
 var thinkingDefault bool
 var reasoningEffortDefault string
 var anthropicEnabled bool
+var openRouterAPIKey string
+var visionModel string
 
 func init() {
 	startTime = time.Now()
@@ -66,6 +70,12 @@ func init() {
 	}
 
 	anthropicEnabled = os.Getenv("DEEPSEEK_ANTHROPIC_ENABLED") == "true" || os.Getenv("DEEPSEEK_ANTHROPIC_ENABLED") == "1"
+
+	openRouterAPIKey = os.Getenv("OPENROUTER_API_KEY")
+	visionModel = os.Getenv("VISION_MODEL")
+	if visionModel == "" {
+		visionModel = defaultVisionModel
+	}
 
 	modelFlag := "chat"
 	for i, arg := range os.Args {
@@ -90,12 +100,13 @@ func init() {
 
 // mapModel applies Cursor-compatible model mapping. Unknown models pass through unchanged.
 // Cursor BYOK often rejects deepseek-* IDs client-side ("Model name is not valid") before
-// the request reaches this proxy — prefer catalog aliases: gpt-4o/gpt-4.1 → flash, o1/o3 → pro.
+// the request reaches this proxy. Catalog aliases (gpt-4o, o3) can also be hijacked by
+// Cursor Agent to first-party models (e.g. Grok) — prefer neutral IDs: ds-flash / ds-pro.
 func mapModel(requestedModel string) string {
 	switch requestedModel {
-	case deepseekProModel, "o3", "o1", "o1-preview", "o1-mini":
+	case deepseekProModel, "ds-pro", "cds-pro", "o3", "o1", "o1-preview", "o1-mini":
 		return deepseekProModel
-	case deepseekChatModel, "deepseek-chat", "gpt-4o", "gpt4o", "gpt-4.1", "gpt-4.1-mini", "coder", "":
+	case deepseekChatModel, "ds-flash", "cds-flash", "deepseek-chat", "gpt-4o", "gpt4o", "gpt-4.1", "gpt-4.1-mini", "coder", "":
 		return deepseekChatModel
 	default:
 		// Passthrough: unknown models are trusted and forwarded as-is.
@@ -115,6 +126,32 @@ func mapAnthropicModel(requestedModel string) string {
 	}
 	// Passthrough for direct DeepSeek model names
 	return requestedModel
+}
+
+// hasImageContent reports whether any message carries multimodal content
+// (image_url parts). When present, the request is routed to the vision
+// provider (OpenRouter) instead of DeepSeek, which is text-only.
+func hasImageContent(msgs []interface{}) bool {
+	for _, msgIf := range msgs {
+		msg, ok := msgIf.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		content, ok := msg["content"].([]interface{})
+		if !ok {
+			continue
+		}
+		for _, part := range content {
+			pm, ok := part.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			if t, _ := pm["type"].(string); t == "image_url" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func main() {
@@ -273,6 +310,14 @@ func handlePassthrough(w http.ResponseWriter, r *http.Request, targetURL string)
 		originalModel = activeConfig.model
 	}
 
+	// ── Vision detection ──────────────────────────────────────────────────────
+	// DeepSeek is not multimodal. A request carrying image_url content is
+	// routed to OpenRouter with a vision model, transparent to the client.
+	useVision := false
+	if msgsRaw, ok := reqMap["messages"].([]interface{}); ok {
+		useVision = hasImageContent(msgsRaw)
+	}
+
 	// ── Message transformations ───────────────────────────────────────────────
 	if msgsRaw, ok := reqMap["messages"].([]interface{}); ok {
 		for _, msgIf := range msgsRaw {
@@ -284,6 +329,12 @@ func handlePassthrough(w http.ResponseWriter, r *http.Request, targetURL string)
 			// role: "function" → "tool" (DeepSeek uses OpenAI-compatible tool format)
 			if role, _ := msg["role"].(string); role == "function" {
 				msg["role"] = "tool"
+			}
+
+			// When routing to the vision provider, keep multimodal content
+			// arrays intact so image_url parts reach OpenRouter.
+			if useVision {
+				continue
 			}
 
 			// Flatten multimodal content arrays to plain text
@@ -316,12 +367,25 @@ func handlePassthrough(w http.ResponseWriter, r *http.Request, targetURL string)
 		hasExplicitThinking = true
 	}
 
-	if !hasExplicitThinking && thinkingDefault {
+	if !useVision && !hasExplicitThinking && thinkingDefault {
 		reqMap["thinking"] = map[string]interface{}{"type": "enabled"}
 		if _, has := reqMap["reasoning_effort"]; !has {
 			reqMap["reasoning_effort"] = reasoningEffortDefault
 		}
 		log.Printf("Applied default thinking mode (effort: %s)", reasoningEffortDefault)
+	}
+
+	// ── Vision routing: swap model and target for multimodal requests ──────────
+	if useVision {
+		if openRouterAPIKey == "" {
+			http.Error(w, `{"error":"OPENROUTER_API_KEY no configurada en .env (necesaria para vision)"}`, http.StatusInternalServerError)
+			return
+		}
+		log.Printf("Vision detected — routing to OpenRouter model %s", visionModel)
+		reqMap["model"] = visionModel
+		delete(reqMap, "thinking")
+		delete(reqMap, "reasoning_effort")
+		targetURL = openRouterEndpoint + "/chat/completions"
 	}
 
 	// Save original model name for response rewriting
@@ -343,7 +407,13 @@ func handlePassthrough(w http.ResponseWriter, r *http.Request, targetURL string)
 		return
 	}
 	copyHeaders(proxyReq.Header, r.Header)
-	proxyReq.Header.Set("Authorization", "Bearer "+deepseekAPIKey)
+	if useVision {
+		proxyReq.Header.Set("Authorization", "Bearer "+openRouterAPIKey)
+		proxyReq.Header.Set("HTTP-Referer", "https://github.com/danilofalcao/cursor-deepseek")
+		proxyReq.Header.Set("X-Title", "Cursor DeepSeek")
+	} else {
+		proxyReq.Header.Set("Authorization", "Bearer "+deepseekAPIKey)
+	}
 	proxyReq.Header.Set("Content-Type", "application/json")
 
 	client := &http.Client{

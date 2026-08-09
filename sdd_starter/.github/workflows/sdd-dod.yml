@@ -1,0 +1,52 @@
+name: SDD DoD Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths-ignore:
+      - '**.md'
+      - '.cursor/**'
+      - 'documentacion/insumos/**'
+      - 'documentacion/desarrollo/backlog/**'
+      - 'documentacion/desarrollo/evolucion/**'
+
+  # También correr en push a main para A-PUSH-HUB
+  push:
+    branches: [main, master]
+    paths:
+      - 'documentacion/producto/**'
+
+jobs:
+  sdd-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Necesario para git diff contra base
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate version headers
+        run: node tools/validate-version-header.mjs --base=origin/${{ github.base_ref || 'main' }}
+        if: github.event_name == 'pull_request'
+
+      - name: Validate IDs (no huérfanos)
+        run: node tools/validate-ids.mjs --base=origin/${{ github.base_ref || 'main' }}
+
+      - name: Validate matriz trazabilidad
+        run: node tools/validate-matriz.mjs --base=origin/${{ github.base_ref || 'main' }}
+
+      - name: Resultado
+        if: always()
+        run: |
+          echo "SDD DoD Gate completo."
+          echo "Si falló, revisá:"
+          echo "  1. Versión de docs en producto/ (validate-version-header)"
+          echo "  2. IDs definidos vs referenciados (validate-ids)"
+          echo "  3. Matriz de trazabilidad actualizada (validate-matriz)"
+          echo "Skills: /actualizar-matriz, /nuevo-evo, /nuevo-adr"

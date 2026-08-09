@@ -1,434 +1,311 @@
-# DeepSeek API Proxy
+# SDD Starter — Spec-Driven Development
 
-A high-performance HTTP/2-enabled proxy server designed specifically to enable Cursor IDE's Composer to use DeepSeek's, OpenRouter's and Ollama's language models. This proxy translates OpenAI-compatible API requests to DeepSeek/OpenRouter/Ollama API format, allowing Cursor's Composer and other OpenAI API-compatible tools to seamlessly work with these models.
+Plantilla reutilizable de **desarrollo guiado por especificación**, extraída del proceso validado en TAS 2026 y desacoplada de ese producto.
 
-## Primary Use Case
+> Este directorio es **autónomo**: se puede copiar fuera del monorepo TAS y usarse como base de otro proyecto. No commitear ni compartir `node_modules/` (se regeneran con install).
 
-This proxy was created to enable Cursor IDE users to leverage DeepSeek's, OpenRouter's and Ollama's powerful language models through Cursor's Composer interface as an alternative to OpenAI's models. By running this proxy locally, you can configure Cursor's Composer to use these models for AI assistance, code generation, and other AI features. It handles all the necessary request/response translations and format conversions to make the integration seamless.
+## Qué es
 
-## Features
+Un esqueleto de documentación + configuración Cursor + **CI de enforcement** para que un proyecto nuevo arranque con:
 
-- HTTP/2 support for improved performance
-- Full CORS support
-- Streaming responses
-- Support for function calling/tools
-- Automatic message format conversion
-- Compression support (Brotli, Gzip, Deflate)
-- Compatible with OpenAI API client libraries
-- API key validation for secure access
-- Docker container support with multi-variant builds
+1. **Specs finales** en `documentacion/producto/` (glosario, PRD, SRS, arquitectura, contratos por boundary).
+2. **Cantera** en `documentacion/insumos/` (`FTE-*`) para arranque en frío desde fuentes crudas.
+3. **Trabajo en curso** en `documentacion/desarrollo/` (proceso, backlog multi-rol, evolución, ADR, comunicación, matriz).
+4. **Gobernanza de agentes** en `.cursor/rules/` + skills en `.cursor/skills/` + hook de inbox + commands + CLIs en `tools/`.
+5. **CI hard gate (L4)**: scripts `tools/validate-*.mjs` + workflow `.github/workflows/sdd-dod.yml` que bloquean merges sin trazabilidad.
+6. **Catálogo de automations** en `documentacion/desarrollo/automations/` (contrato documentado; creación en dashboard Cursor).
+7. **Modelo multi-repo Enterprise**: spec-hub versionado, `SPEC_PIN`, contratos por boundary, `este_proyecto/` distingue ecosistema vs repo de código.
 
-## Prerequisites
+## Qué no es
 
-- Cursor Pro Subscription
-- Go 1.19 or higher
-- DeepSeek or OpenRouter API key
-- Ollama server running locally (optional, for Ollama support)
-- Public Endpoint
+- No es un template de framework (Angular/React/Nest/etc.).
+- No copia contenido de TAS (requisitos, EVOs, layout kiosk, mocks).
+- No impone Linear ni un tracker externo: el backlog vive en Markdown versionado.
+- No crea las Cursor Automations en el dashboard (documenta el contrato; la creación es paso de adopción).
 
-## Installation
+## Requisitos
 
-1. Clone the repository
-2. Install dependencies:
-```bash
-go mod download
+- **Node.js >= 22** en PATH (hook H-01, MCP, ingesta, bootstrap, validate scripts).
+- Cursor (rules / skills / commands / MCP).
+
+## Install de dependencias
+
+Hay dos paquetes Node bajo `tools/` (`mcp-specs`, `ingesta`). **No** versionar `node_modules/`.
+
+### Opcion A -- bootstrap (recomendado)
+
+Instala deps, valida skills/rules/backlog y opcionalmente clona `comunicacion-<svc>/`:
+
+```bat
+node tools\bootstrap-sdd.mjs --svc backend
 ```
 
-### Docker Installation
+Repeti `--svc` por cada contraparte. Usa `--skip-npm` solo si ya corriste el install a mano.
 
-The proxy supports both DeepSeek and OpenRouter variants. Choose the appropriate build command for your needs:
+### Opcion B -- a mano
 
-1. Build the Docker image:
-   - For DeepSeek (default):
-   ```bash
-   docker build -t cursor-deepseek .
+```bat
+cd tools\mcp-specs
+npm install
+cd ..\ingesta
+npm install
+```
+
+## Como instanciar
+
+1. Copia `sdd_starter/` al repo destino (o usalo como base del monorepo/spec-hub).
+2. Renombra o ajusta la raiz documental si hace falta (por defecto: `documentacion/`).
+3. Corre el **Install** (seccion anterior).
+4. Completa `producto/` (glosario -> PRD -> SRS -> arquitectura -> contrato), **o** ingeri fuentes y destila:
+   - `node tools\ingesta\src\index.js --from C:\ruta\fuentes`
+   - Command `/destilar-fuente` / skill `destilar-fuentes`
+5. Ajusta roles en `desarrollo/backlog/routes.json` si hace falta (seed Enterprise: frontend, backend, bff, db, qa, producto).
+6. Define `SPEC_PIN` con la version de specs que implementa este repo.
+7. Lo especifico de este repo -> `desarrollo/este_proyecto/` (ver README ahi: distingue spec-hub vs repo de codigo).
+8. Abri el repo en Cursor: rules, skills y hook H-01 se activan; verifica MCP `sdd-specs` en verde.
+9. Commands en la paleta `/` (`.cursor/commands/`). Inventario: `documentacion/desarrollo/AGENTES.md`.
+
+## Arranque en frio (cantera)
+
+```mermaid
+flowchart LR
+  fuentes[Fuentes] --> ingesta[tools/ingesta]
+  ingesta --> insumos[insumos FTE]
+  insumos --> destilar[destilar-fuentes]
+  destilar --> producto[producto/]
+```
+
+## Arquitectura documentada (ADRs)
+
+Decisiones de arquitectura que gobiernan el starter y el modelo Enterprise. Ver `documentacion/desarrollo/adr/`.
+
+| ADR | Titulo | Estado |
+|-----|--------|--------|
+| 001 | [Spec-hub versionado y pin de consumidores](documentacion/desarrollo/adr/001-spec-hub-pin.md) | Propuesto |
+| 002 | [Companion tools fuera del kit SDD](documentacion/desarrollo/adr/002-companion-outside.md) | Propuesto |
+| 003 | [Enforcement del DoD en cuatro capas](documentacion/desarrollo/adr/003-enforcement-layers.md) | Propuesto |
+| 008 | [Doc-viewer como paquete compartido](documentacion/desarrollo/adr/008-doc-viewer-paquete.md) | Aceptado |
+
+## Enforcement del DoD (L1-L4)
+
+El starter define cuatro capas progresivas, de blanda a dura:
+
+| Capa | Mecanismo | Bloquea merge |
+|------|-----------|---------------|
+| **L1** | Rules + skills (`.cursor/rules/`, `.cursor/skills/`) | No |
+| **L2** | Hooks locales (`.cursor/hooks.json`) | No |
+| **L3** | Cursor Automations (contrato en `desarrollo/automations/`; creacion en dashboard) | Opcional |
+| **L4** | CI scripts `tools/validate-*.mjs` + workflow `.github/workflows/sdd-dod.yml` | **Si** |
+
+Sin L4, Enterprise no cierra olvidos. Ver ADR 003 para detalle completo.
+
+### Scripts de validacion (L4)
+
+| Script | Que valida |
+|--------|------------|
+| `tools/validate-matriz.mjs` | IDs `SRS-*`/`API-*` referenciados en codigo tienen fila en matriz con estado no Pendiente |
+| `tools/validate-ids.mjs` | IDs referenciados existen en `producto/` (no huerfanos) |
+| `tools/validate-version-header.mjs` | SemVer valido + bump cuando cambia contenido de `producto/` |
+
+Workflow CI: `.github/workflows/sdd-dod.yml` corre los 3 en cada PR.
+
+## Automations (contrato, no dashboard)
+
+Catalogo documentado en `documentacion/desarrollo/automations/`. Creacion en dashboard Cursor es paso de adopcion; el starter documenta el **que** y el **contrato**.
+
+| ID | Trigger | Que hace |
+|----|---------|----------|
+| A-PR-DoD | PR opened/pushed | Verifica matriz, EVO, Version bump |
+| A-PR-Check | Check run en PR | Puente L3->L4 (check `sdd-dod`) |
+| A-MERGE-EVO | PR merged | Alerta si falta EVO post-merge |
+| A-CRON-STALE | Cron semanal | Reporta backlog abandonado |
+| A-PUSH-HUB | Push a `producto/**` | Verifica tag y bump en spec-hub |
+| A-DEPLOY-DOCS | Tag `specs-v*` creado | Build + deploy static site + `ids.json` |
+| A-NOTIFY-CONSUMERS | Deploy exitoso | Notifica repos del ecosistema nueva version |
+
+## Modelo multi-repo (ecosistema Enterprise)
+
+### Spec-hub
+
+Un repositorio central (este starter) concentra la verdad del ecosistema:
+
+- **`producto/`**: SRS, PRD, glosario, arquitectura (compartido por todos los repos de codigo).
+- **Contratos por boundary**: `CONTRATO-BFF.md`, `CONTRATO-DB.md` (cada boundary con su owner y ciclo de version).
+- **`SPEC_PIN`**: version SemVer de los specs (`0.1.0`). Se taggea con `specs-vX.Y.Z`.
+- **Politica de bump**: PATCH = claridad; MINOR = requisito nuevo compatible; MAJOR = breaking de contrato/comportamiento.
+- **`este_proyecto/`**: gobernanza del ecosistema, onboarding, como agregar repos, decisiones que afectan a todo el ecosistema.
+
+### Repos de codigo (FE, BFF, backend, DB/SQL, QA)
+
+Cada repo de codigo clona el esqueleto `desarrollo/` con:
+
+- **Matriz de trazabilidad local** (no la del hub; evita el archivo mas conflictivo).
+- **`este_proyecto/`**: especifico de ESE repo (entornos de deploy, tooling local como MCP sqlcl, reglas de equipo, runbooks, convenciones propias).
+- **`comunicacion-<servicio>/`**: borradores de integracion con pares (FE<->BFF, backend<->DB).
+- **`SPEC_PIN`**: version del spec-hub que implementa. CI falla si el codigo cita IDs no presentes en esa version.
+
+Los **IDs estables** (`SRS-*`, `INT-*`, `API-*`, `ADR-*`, `EVO-*`, `FTE-*`) son el puente entre todos los repos.
+
+```mermaid
+flowchart TB
+  subgraph specHub["Spec-Hub (ecosistema)"]
+    productoShared["producto/<br/>SRS, PRD, Glosario, Arquitectura"]
+    contratosShared["CONTRATO-BFF.md<br/>CONTRATO-DB.md"]
+    specHubPin["SPEC_PIN (v0.1.0)"]
+    specHubEste["este_proyecto/<br/>gobernanza ecosistema"]
+  end
+
+  subgraph repoFE["Repo Frontend"]
+    feMatriz["matriz local"]
+    feEste["este_proyecto/<br/>deploy, tooling FE"]
+    feCom["comunicacion-bff/"]
+    fePin["SPEC_PIN"]
+  end
+
+  subgraph repoBE["Repo Backend"]
+    beMatriz["matriz local"]
+    beEste["este_proyecto/<br/>deploy, tooling BE"]
+    beCom["comunicacion-db/"]
+    bePin["SPEC_PIN"]
+  end
+
+  subgraph repoDB["Repo DB/SQL"]
+    dbMatriz["matriz local"]
+    dbEste["este_proyecto/<br/>MCP sqlcl, reglas equipo"]
+    dbCom["comunicacion-backend/"]
+    dbPin["SPEC_PIN"]
+  end
+
+  specHub -->|"SPEC_PIN + IDs estables"| repoFE
+  specHub -->|"SPEC_PIN + IDs estables"| repoBE
+  specHub -->|"SPEC_PIN + IDs estables"| repoDB
+```
+
+### Backlog multi-rol (Enterprise)
+
+Roles seed en `desarrollo/backlog/routes.json`:
+
+| Rol | Tag inbox | Responsabilidad tipica |
+|-----|-----------|------------------------|
+| `frontend` | `@para:frontend` | UI, estado cliente, accesibilidad |
+| `backend` | `@para:backend` | Logica de negocio server-side, APIs |
+| `bff` | `@para:bff` | Orquestacion, agregacion, adaptacion por cliente |
+| `db` | `@para:db` | Base de datos, PL/SQL, migraciones, esquemas |
+| `qa` | `@para:qa` | Testing, criterios de aceptacion, regresiones |
+| `producto` | `@para:producto` | Vision de producto, PRD, priorizacion |
+
+Cada rol tiene su carpeta con `a_<rol>.md` (pedidos) y `de_<rol>.md` (respuestas).
+
+## Actualizar el starter
+
+Los proyectos instanciados con el starter pueden recibir mejoras de versiones nuevas sin perder sus personalizaciones. El script `tools/upgrade-sdd.mjs` clasifica los cambios en tres categorías según `CHANGELOG.md`:
+
+- **Safe overlay:** rules, skills, commands, hooks, MCP, tools de validación. Se sobrescriben automáticamente con backup (`.bak`).
+- **Merge candidate:** proceso, backlog, plantillas, adopción. Se muestra el diff y se pide confirmación antes de sobrescribir.
+- **No touch:** producto, evolución, este_proyecto, comunicación. Nunca se modifica.
+
+La versión actual del proyecto se guarda en `.sdd-version` (creada por bootstrap).
+
+### Uso
+
+```bat
+:: Vista previa de lo que cambiaría (sin aplicar)
+node tools\upgrade-sdd.mjs --source ..\sdd-starter-v0.2.0 --to 0.2.0 --dry-run
+
+:: Aplicar safe overlays, preguntar por merge candidates
+node tools\upgrade-sdd.mjs --source ..\sdd-starter-v0.2.0 --to 0.2.0
+
+:: Aplicar todo sin preguntar (merge candidates se sobrescriben con backup)
+node tools\upgrade-sdd.mjs --source ..\sdd-starter-v0.2.0 --to 0.2.0 --yes
+```
+
+1. Descargá o cloná una copia fresca del starter en la versión target.
+2. Corré el upgrade con `--source` apuntando a esa copia y `--to` con la versión.
+3. Revisá los cambios con `git diff` antes de commitear.
+
+### Qué actualiza y qué no
+
+| Tipo | Ejemplos | Comportamiento |
+|------|----------|----------------|
+| Safe overlay | `.cursor/`, `tools/mcp-specs/`, `tools/validate-*.mjs` | Sobrescrito automático |
+| Merge candidate | `documentacion/desarrollo/PROCESO-DESARROLLO.md`, `AGENTES.md`, `backlog/routes.json` | Diff + confirmación |
+| No touch | `documentacion/producto/`, `insumos/`, `evolucion/`, `este_proyecto/`, `comunicacion-*/`, `SPEC_PIN` | Nunca se toca |
+
+## Doc-viewer enterprise (multi-proyecto)
+
+Los specs de cada proyecto pueden publicarse en un doc-viewer centralizado accesible desde `docs.mi-org.com/{eco}/{proyecto}/vX.Y.Z/`.
+
+### Cómo registrar tu proyecto
+
+1. Agregá una entry en `ORG/sdd-config/registry.json` (ver [`registry.template.json`](registry.template.json) como referencia).
+2. Validá con `node tools/validate-registry.mjs`:
+   ```bat
+   node tools\validate-registry.mjs registry.json
    ```
-   - For OpenRouter:
-   ```bash
-   docker build -t cursor-openrouter --build-arg PROXY_VARIANT=openrouter .
-   ```
-   - For Ollama:
-   ```bash
-   docker build -t cursor-ollama --build-arg PROXY_VARIANT=ollama .
-   ```
+3. Creá un PR en `ORG/sdd-config`. Al mergear a main, el CI deploya `registry.json` al doc-viewer server.
+4. La próxima vez que taggees `specs-v*` en tu spec-hub, el doc-viewer rebuildeará tu proyecto automáticamente.
 
-2. Configure environment variables:
-   - Copy the example configuration:
-   ```bash
-   cp .env.example .env
-   ```
-   - Edit `.env` and add your API key (either DeepSeek or OpenRouter)
+### Estructura de `registry.json`
 
-3. Run the container:
-```bash
-docker run -p 9000:9000 --env-file .env cursor-deepseek
-# OR for OpenRouter
-docker run -p 9000:9000 --env-file .env cursor-openrouter
-# OR for Ollama
-docker run -p 9000:9000 --env-file .env cursor-ollama
-```
+| Campo | Descripción |
+|-------|-------------|
+| `ecosystems.<id>.name` | Nombre descriptivo del ecosistema |
+| `projects.<id>.repo` | `github.com/ORG/repo` |
+| `projects.<id>.type` | `spec-hub` o `code-repo` |
+| `projects.<id>.specHub` | ID del spec-hub (solo para code-repo) |
+| `projects.<id>.specsDir` | Directorio de specs (default: `documentacion/producto`) |
+| `projects.<id>.team` | Roles del equipo (`frontend`, `backend`, `bff`, `db`, `qa`, `producto`) |
+| `projects.<id>.visibility` | `public` (visible para todos) o `team` (restringido) |
 
-## Configuration
+### Automation de registro
 
-The repository includes an `.env.example` file showing the required environment variables. To configure:
+El automation **A-REGISTER-PROJECT** (`documentacion/desarrollo/automations/A-REGISTER-PROJECT.md`) detecta spec-hubs nuevos y crea un PR de registro en `ORG/sdd-config` automáticamente.
 
-1. Copy the example configuration:
-```bash
-cp .env.example .env
-```
+### Scripts de validación (L4)
 
-2. Edit `.env` and add your API key:
-```bash
-# For DeepSeek
-DEEPSEEK_API_KEY=your_deepseek_api_key_here
+| Script | Qué valida |
+|--------|------------|
+| `tools/validate-registry.mjs` | `registry.json` válido: IDs únicos, tipos correctos, referencias specHub válidas, roles consistentes |
 
-# OR for OpenRouter
-OPENROUTER_API_KEY=your_openrouter_api_key_here
+## Adopción en repos existentes
 
-# OR for Ollama
-OLLAMA_API_KEY=your_ollama_api_key_here
-```
+El starter no solo sirve para proyectos nuevos. Un repo con código legacy puede adoptar SDD incrementalmente en tres fases (ver ADR 004):
 
-Note: Only configure ONE of the API keys based on which variant you're using.
+| Fase | Qué se activa | CI gate | Tiempo típico |
+|------|---------------|---------|---------------|
+| **Mínima** | Rules, tools, `SPEC_PIN`, matriz inicial, `este_proyecto/` | Ninguno | ~1 hora |
+| **Intermedia** | `comunicacion-*/`, backlog importado, CI suave (`validate-ids` sin `--strict`) | `validate-ids` | ~1 día |
+| **Completa** | CI estricto (`validate-matriz --strict`, `validate-version-header`), automations, `producto/` local | Los 3 scripts | ~1 sprint |
 
-## Usage
+**Playbook paso a paso:** [`documentacion/desarrollo/adopcion/README.md`](documentacion/desarrollo/adopcion/README.md) cubre tres escenarios:
 
-1. Start the proxy server:
-```bash
-go run proxy.go
-# OR you can specify a model:
-go run proxy.go -model coder
-# OR
-go run proxy.go -model chat
-# OR for OpenRouter
-go run proxy-openrouter.go
-# OR for Ollama
-go run proxy-ollama.go
-```
+- Repo nuevo (el caso base)
+- Repo existente standalone (sin ecosistema)
+- Repo existente que se suma a ecosistema preexistente (el más completo)
 
-The server will start on port 9000 by default.
+**Principio rector: no rewrite.** SDD se agrega al repo sin reestructurar código existente. El backlog viejo se importa a formato inbox; el CI existente se mantiene.
 
-2. Use the proxy with your OpenAI API clients by setting the base URL to `http://your-public-endpoint:9000/v1`
+## MCP de specs
 
+Servidor local **`sdd-specs`** en [`tools/mcp-specs/`](tools/mcp-specs/):
 
-## Exposing the Endpoint Publicly
+| Tool | Uso |
+|------|-----|
+| `get_requirement` | `SRS-RQF-*` / `SRS-RQNF-*` / `SRS-RN-*` |
+| `get_glossary_term` | Termino en glosario |
+| `list_pending_integrations` | Filas `INT-*` por servicio/estado |
+| `get_contract` | `API-*` en contrato |
+| `get_traceability_row` | Filas de `matriz-trazabilidad.md` por ID |
 
-You can expose your local proxy server to the internet using ngrok or similar services. This is useful when you need to access the proxy from external applications or different networks.
+Tras el install: `.cursor/mcp.json` + Cursor -> Settings -> MCP en verde. Smoke: `npm run smoke` dentro de `tools/mcp-specs/` (con `SDD_DOCS_ROOT` apuntando a tu `documentacion/`). `SPEC_PIN` en raiz gobierna que version de specs consulta el MCP.
 
-### Using ngrok
+## Origen
 
-1. Install ngrok from https://ngrok.com/download
+Derivado del proceso de `tas-2-fe` / `documentacion_tas_2026`. Ver ese repo para un caso real lleno; este starter es el molde vacio.
 
-2. Start your proxy server locally (it will run on port 9000)
+## Evolucion reciente
 
-3. In a new terminal, run ngrok:
-```bash
-ngrok http 9000
-```
-
-4. ngrok will provide you with a public URL (e.g., https://your-unique-id.ngrok.io)
-
-5. Use this URL as your OpenAI API base URL in Cursor's settings:
-```
-https://your-unique-id.ngrok.io/v1
-```
-
-### Alternative Methods
-
-You can also use other services to expose your endpoint:
-
-1. **Cloudflare Tunnel**: 
-   - Install cloudflared
-   - Run: `cloudflared tunnel --url http://localhost:9000`
-
-2. **LocalTunnel**:
-   - Install: `npm install -g localtunnel`
-   - Run: `lt --port 9000`
-
-Remember to always secure your endpoint appropriately when exposing it to the internet.
-
----
-
-## Claude Code Integration (Anthropic API)
-
-The proxy exposes an Anthropic-compatible API endpoint at `/anthropic/v1/messages`, enabling you to use **Claude Code**, **Claude Desktop App**, and the **Anthropic SDK** with DeepSeek models as the backend.
-
-### Setup
-
-Set these environment variables to point Claude Code to the proxy:
-
-**Linux / Mac:**
-
-```bash
-export ANTHROPIC_BASE_URL=http://localhost:9000/anthropic
-export ANTHROPIC_AUTH_TOKEN=<your DeepSeek API Key>
-export ANTHROPIC_MODEL=deepseek-v4-pro[1m]
-export ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-pro[1m]
-export ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-pro[1m]
-export ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4-flash
-export CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4-flash
-export CLAUDE_CODE_EFFORT_LEVEL=max
-```
-
-**Windows (PowerShell):**
-
-```powershell
-$env:ANTHROPIC_BASE_URL="http://localhost:9000/anthropic"
-$env:ANTHROPIC_AUTH_TOKEN="<your DeepSeek API Key>"
-$env:ANTHROPIC_MODEL="deepseek-v4-pro[1m]"
-$env:ANTHROPIC_DEFAULT_OPUS_MODEL="deepseek-v4-pro[1m]"
-$env:ANTHROPIC_DEFAULT_SONNET_MODEL="deepseek-v4-pro[1m]"
-$env:ANTHROPIC_DEFAULT_HAIKU_MODEL="deepseek-v4-flash"
-$env:CLAUDE_CODE_SUBAGENT_MODEL="deepseek-v4-flash"
-$env:CLAUDE_CODE_EFFORT_LEVEL="max"
-```
-
-Then run Claude Code:
-
-```bash
-cd /path/to/my-project
-claude
-```
-
-> **Note:** If exposing the proxy via tunnel, use your tunnel URL instead of `http://localhost:9000`.
-
-### Using the Anthropic SDK (Python)
-
-```python
-import anthropic
-
-client = anthropic.Anthropic(
-    api_key="<your DeepSeek API Key>",
-    base_url="http://localhost:9000/anthropic"
-)
-
-message = client.messages.create(
-    model="deepseek-v4-pro",
-    max_tokens=1000,
-    system="You are a helpful assistant.",
-    messages=[
-        {"role": "user", "content": [{"type": "text", "text": "Hello!"}]}
-    ]
-)
-print(message.content)
-```
-
-### Anthropic Model Mapping
-
-The proxy applies the same mapping as the DeepSeek Anthropic API:
-
-| Requested Model | DeepSeek Model |
-|----------------|----------------|
-| `claude-opus-*` | `deepseek-v4-pro` |
-| `claude-sonnet-*` | `deepseek-v4-flash` |
-| `claude-haiku-*` | `deepseek-v4-flash` |
-| `deepseek-v4-pro` | `deepseek-v4-pro` (passthrough) |
-| `deepseek-v4-flash` | `deepseek-v4-flash` (passthrough) |
-| *(any other)* | passthrough |
-
-### Authentication
-
-The Anthropic endpoint accepts two auth header formats:
-- `x-api-key: sk-...` (default for Anthropic SDK)
-- `Authorization: Bearer sk-...` (fallback)
-
-Both validate against `DEEPSEEK_API_KEY` from your `.env` file.
-
----
-
-## API Reference — Endpoints Completos
-
-The proxy exposes **every DeepSeek API capability** on port 9000. Use `http://localhost:9000` (or your tunnel URL) as the OpenAI base URL in any client.
-
-### Endpoints
-
-| Método | Ruta Proxy | DeepSeek Target | Descripción |
-|--------|-----------|-----------------|-------------|
-| `POST` | `/v1/chat/completions` | `/chat/completions` | Chat completions (principal) |
-| `POST` | `/v1/completions` | `/beta/completions` | Prompt / FIM completions |
-| `POST` | `/v1/beta/completions` | `/beta/completions` | FIM Completion (Fill-In-the-Middle) |
-| `POST` | `/v1/beta/chat/completions` | `/beta/chat/completions` | Chat Prefix Completion (assistant `prefix: true`) |
-| `POST` | `/anthropic/v1/messages` | `/anthropic/v1/messages` | Anthropic Messages API — **Claude Code, Claude Desktop, SDK Anthropic** |
-| `POST` | `/anthropic/v1/messages/count_tokens` | `/anthropic/v1/messages/count_tokens` | Anthropic token counting |
-| `GET` | `/v1/models` | `/models` | Listado dinámico de modelos (proxy en tiempo real) |
-| `GET` | `/` | — | Dashboard de estado del proxy |
-| `POST` | `/api/shutdown` | — | Apagar el proxy gracefulmente |
-| `POST` | `/api/start-tunnel` | — | Iniciar ngrok/localtunnel |
-| `GET` | `/api/status` | — | Estado del proxy (JSON) |
-
-### Parámetros Soportados (passthrough completo)
-
-Todos los parámetros de la [API oficial de DeepSeek](https://api-docs.deepseek.com/api/create-chat-completion) se pasan a través **sin pérdida**:
-
-| Parámetro | Dónde se usa | Passthrough |
-|-----------|-------------|-------------|
-| `model` | `deepseek-v4-flash`, `deepseek-v4-pro` | ✅ (mapeado para compatibilidad Cursor) |
-| `messages` | sistema, usuario, asistente, tool | ✅ (role `function` → `tool` automático) |
-| `stream` | `true`/`false` | ✅ |
-| `stream_options.include_usage` | tokens en streaming | ✅ |
-| `temperature` | muestreo (0–2) | ✅ |
-| `top_p` | nucleus sampling | ✅ |
-| `max_tokens` | límite de generación | ✅ |
-| `stop` | secuencias de parada | ✅ |
-| `frequency_penalty` | (deprecated, se ignora) | ✅ (passthrough) |
-| `presence_penalty` | (deprecated, se ignora) | ✅ (passthrough) |
-| `response_format` | `{"type": "json_object"}` | ✅ |
-| `tools` | function calling | ✅ |
-| `tool_choice` | `auto`, `none`, `required`, o específico | ✅ |
-| `tool_choice[n].function.strict` | strict mode (beta) | ✅ |
-| `user_id` | aislamiento KVCache | ✅ |
-| `logprobs` | log probabilities | ✅ |
-| `top_logprobs` | top-k logprobs (≤20) | ✅ |
-| `thinking` | `{"type": "enabled/disabled"}` | ✅ (per-request, **nuevo**) |
-| `reasoning_effort` | `"high"`, `"max"` (o legacy: `low`, `medium`, `xhigh`) | ✅ (per-request, **nuevo**) |
-| `extra_body` | parámetros extra SDK | ✅ (se extrae automáticamente) |
-| `prefix` | en mensaje assistant (beta) | ✅ (passthrough a beta endpoint) |
-| `reasoning_content` | en mensaje assistant (beta) | ✅ (passthrough) |
-
-### Campos de Respuesta Preservados
-
-Toda la respuesta de DeepSeek se ha reenviado íntegramente, incluyendo:
-
-- `id`, `object`, `created`, `model`, `system_fingerprint`
-- `choices[].message.content`, `reasoning_content`, `tool_calls`, `role`
-- `choices[].logprobs.content`, `choices[].logprobs.reasoning_content`
-- `choices[].finish_reason` (incluye `tool_calls`, `insufficient_system_resource`, etc.)
-- `usage.prompt_tokens`, `completion_tokens`, `total_tokens`
-- `usage.prompt_cache_hit_tokens`, `prompt_cache_miss_tokens` (Context Caching)
-- `usage.completion_tokens_details.reasoning_tokens`
-- Streaming: `choices[].delta.content`, `reasoning_content`, `tool_calls`
-- Streaming: chunk final con `usage` (si `stream_options.include_usage: true`)
-
-### Thinking Mode — Control por Request
-
-El proxy respeta **por request** el modo thinking. Ya no es solo global:
-
-```bash
-# Thinking habilitado (alta calidad)
-curl http://localhost:9000/v1/chat/completions \
-  -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
-  -d '{
-    "model": "deepseek-v4-pro",
-    "messages": [{"role": "user", "content": "Razonamiento profundo"}],
-    "thinking": {"type": "enabled"},
-    "reasoning_effort": "high"
-  }'
-
-# Thinking deshabilitado (respuesta rápida)
-curl http://localhost:9000/v1/chat/completions \
-  -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
-  -d '{
-    "model": "deepseek-v4-flash",
-    "messages": [{"role": "user", "content": "Respuesta rápida"}],
-    "thinking": {"type": "disabled"}
-  }'
-```
-
-Si no se especifica `thinking`, el proxy aplica el valor de `DEEPSEEK_THINKING_ENABLED` en `.env`.
-
-### Ejemplos de Uso
-
-**Desde cualquier cliente OpenAI:**
-
-```python
-from openai import OpenAI
-client = OpenAI(
-    api_key="TU_DEEPSEEK_API_KEY",
-    base_url="http://localhost:9000/v1"
-)
-
-# Chat simple
-response = client.chat.completions.create(
-    model="deepseek-v4-flash",
-    messages=[{"role": "user", "content": "Hola"}]
-)
-
-# Con thinking mode
-response = client.chat.completions.create(
-    model="deepseek-v4-pro",
-    messages=[{"role": "user", "content": "Problema complejo"}],
-    extra_body={"thinking": {"type": "enabled"}},
-    reasoning_effort="max"
-)
-
-# FIM (Fill-in-the-Middle)
-response = client.completions.create(
-    model="deepseek-v4-pro",
-    prompt="def fib(a):",
-    suffix="    return fib(a-1) + fib(a-2)",
-    max_tokens=128
-)
-# Nota: usa client.base_url = "http://localhost:9000/v1/beta"
-# o el proxy auto-redirige /v1/completions al beta endpoint
-
-# Tool calling
-response = client.chat.completions.create(
-    model="deepseek-v4-pro",
-    messages=[{"role": "user", "content": "Tiempo en Madrid"}],
-    tools=[{
-        "type": "function",
-        "function": {
-            "name": "get_weather",
-            "description": "Obtener clima",
-            "parameters": {
-                "type": "object",
-                "properties": {"location": {"type": "string"}},
-                "required": ["location"]
-            }
-        }
-    }]
-)
-
-# Chat Prefix Completion (beta)
-response = client.chat.completions.create(
-    model="deepseek-v4-pro",
-    messages=[
-        {"role": "user", "content": "Código quicksort"},
-        {"role": "assistant", "content": "```python\n", "prefix": True}
-    ],
-    stop=["```"]
-)
-```
-
-### Model Mapping (DeepSeek Variant)
-
-| Cursor Model Name | Actual DeepSeek Model | Notes |
-|---|---|---|
-| `deepseek-v4-flash` | `deepseek-v4-flash` | Passthrough directo (rápido, económico) |
-| `deepseek-v4-pro` | `deepseek-v4-pro` | Passthrough directo (premium, razonamiento) |
-| `gpt-4o`, `gpt-4.1` | `deepseek-v4-flash` | Alias catálogo Cursor (BYOK) |
-| `o3`, `o1`, `o1-preview`, `o1-mini` | `deepseek-v4-pro` | Alias catálogo Cursor (BYOK) |
-| `deepseek-chat` | `deepseek-v4-flash` | Alias histórico |
-| `coder` | `deepseek-v4-flash` | Alias para código |
-| *(cualquier otro)* | **passthrough** | Se envía tal cual a DeepSeek |
-
-> **Novedad:** Modelos desconocidos ahora se pasan **sin mapear** a DeepSeek. Si en el futuro DeepSeek añade un nuevo modelo, funciona sin actualizar el proxy.
->
-> **Cursor tip:** si ves `Model name is not valid: 'deepseek-v4-pro'`, el túnel puede estar bien — Cursor rechazó el ID antes del proxy. Usá `gpt-4o` / `o3` (ver `SETUP-CURSOR-ES.md`).
-
-### Model Mapping (OpenRouter Variant)
-
-- `deepseek/deepseek-chat` for OpenRouter's DeepSeek model
-
-## Dependencies
-
-- `github.com/andybalholm/brotli` - Brotli compression support
-- `github.com/joho/godotenv` - Environment variable management
-- `golang.org/x/net` - HTTP/2 support
-
-## Security
-
-- The proxy includes CORS headers for cross-origin requests
-- API keys are required and validated against environment variables
-- Secure handling of request/response data
-- Strict API key validation for all requests
-- HTTPS support through HTTP/2
-- Environment variables are never committed to the repository
-
-## License
-
-This project is licensed under the GNU General Public License v2.0 (GPLv2). See the [LICENSE.md](LICENSE.md) file for details.
-
-## evolucion
-
-- **2026-07-20**: Documented Cursor BYOK rejection of `deepseek-*` IDs; added catalog aliases `gpt-4.1`→flash and `o1`/`o3`→pro in `mapModel`. See `SETUP-CURSOR-ES.md`.
+| EVO | Fecha | Cambio |
+|-----|-------|--------|
+| [Enterprise gaps blueprint](documentacion/desarrollo/evolucion/EVO-2026-08-05-enterprise-gaps-blueprint.md) | 2026-08-05 | ADRs 001-003, CI L4, contratos por boundary, backlog Enterprise, catalogo automations |
+| Doc-viewer como paquete | 2026-08-07 | ADR 008: `@sdd/doc-viewer` extraido del portal. Adaptadores GitHub + filesystem. Componentes React reusables en portal, Peritando y terceros. |

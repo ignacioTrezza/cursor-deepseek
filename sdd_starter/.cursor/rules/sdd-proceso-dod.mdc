@@ -1,0 +1,35 @@
+---
+description: SDD — flujo obligatorio doc→código y Definition of Done (siempre activo)
+alwaysApply: true
+---
+
+# Proceso SDD — flujo y DoD
+
+Detalle: `documentacion/desarrollo/PROCESO-DESARROLLO.md`.
+
+## Bootstrap (producto vacío + cantera)
+
+Si `documentacion/producto/` está en TODO/esqueleto y existen `FTE-*` en `documentacion/insumos/`: aplicar skill **destilar-fuentes** (y rule `sdd-bootstrap-cantera`) **antes** del flujo de abajo. No implementar código sobre un SRS vacío.
+
+## Flujo obligatorio (cualquier feature, fix o cambio de comportamiento)
+
+1. Revisar documentación maestra (`documentacion/producto/`).
+2. Contrastar contra el código actual.
+3. Revisar reglas Cursor (`.cursor/rules/`) y `documentacion/desarrollo/AGENTES.md`.
+4. Actualizar `documentacion/producto/` (y promover acuerdos de `comunicacion-<servicio>/` al contrato final cuando cierren).
+5. **Actualizar `documentacion/desarrollo/matriz-trazabilidad.md`** — antes o en el mismo PR que el código.
+6. Registrar avance en `documentacion/desarrollo/evolucion/` (EVO-* si el cambio es relevante).
+7. Recién después editar código.
+
+Si el operador pide implementar sin el paso 5: proponer primero la fila de matriz (Estado + Evidencia) o un EVO breve.
+
+## Definition of Done
+
+| Tipo | Criterios mínimos |
+|------|-------------------|
+| **Feature** | SRS/PRD identificable. API: `INT-*` / `API-*` o contrato actualizado. Si cambia arquitectura: actualizar doc en `producto/`. Prueba automática o manual anotada. Lint/types OK. Matriz al día. |
+| **Fix** | Repro + verificación. Si era desviación del SRS, citar requisito. Cambio mínimo. |
+| **Refactor** | Sin cambio de comportamiento observable salvo acuerdo. Tests en verde. Doc solo si la arquitectura cambia. |
+| **Hotfix** | Parche acotado; riesgo y rollback claros. Post-hoc: EVO o ticket. Smoke del flujo afectado. |
+
+**ADR:** solo si la decisión es relevante o reemplaza una ya documentada (`documentacion/desarrollo/adr/`).

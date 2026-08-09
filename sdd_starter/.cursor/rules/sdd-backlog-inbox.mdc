@@ -1,0 +1,42 @@
+---
+description: SDD — bandeja inter-roles del backlog (_inbox + tags)
+globs:
+  - "documentacion/desarrollo/backlog/**"
+alwaysApply: false
+---
+
+# Backlog SDD — sistema inbox
+
+## Bandeja (`_inbox.md`)
+
+Escribí una fila en `_inbox.md` con el tag de destino en la primera celda.
+El hook H-01 la mueve al archivo correcto según `routes.json` y la borra del inbox.
+
+## Tags
+
+Formato: `@para:<rol>` → `a_<rol>.md` · `@de:<rol>` → `de_<rol>.md`.
+
+Los roles válidos están en `documentacion/desarrollo/backlog/routes.json`.
+Roles seed del starter: `frontend`, `backend`, `producto`. Agregar más roles = carpeta + entrada en `routes.json`.
+
+## Formato de fila
+
+```
+| @tag:destino | YYYY-MM-DD | ID-opcional | Resumen breve | Referencia (SRS/PRD/INT-*) |
+```
+
+## Rol del agente
+
+Si piden enrutar a mano (sin Node / hook caído):
+
+1. Leer `_inbox.md`.
+2. Para cada fila con `@para:*` / `@de:*`: copiar sin tag al destino de `routes.json` y borrar la fila.
+3. Confirmar movimientos.
+
+Edición directa a `a_*`/`de_*` está permitida si el usuario lo pide.
+
+## No romper
+
+- No promover a `producto/` sin pasar por backlog / comunicación.
+- No inventar IDs; citar solo los que ya existen.
+- Ver `backlog/README.md`.

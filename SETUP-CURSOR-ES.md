@@ -48,7 +48,60 @@ Si devuelve JSON con modelos, el proxy está bien.
 
 ## Paso 3 — Exponer el puerto 9000 (obligatorio para Cursor)
 
-### Opción A — ngrok (recomendado)
+### Opción A — Cloudflare Named Tunnel (recomendado, persistente)
+
+La opción más estable si ya tenés cuenta Cloudflare con un dominio propio.
+URL **fija** (no cambia entre reinicios), no depende de un "quick tunnel" sin
+garantías. Medido 2026-07-31: **1.44s** de latencia real (vs 24.22s en
+localtunnel, vs 1.7-1.8s en quick tunnel de Cloudflare).
+
+Setup único (una sola vez, requiere tu cuenta Cloudflare + un dominio ya
+gestionado ahí):
+
+```powershell
+cloudflared tunnel login
+# abre el navegador, autorizá la zona de tu dominio (ej: marascg.com.ar)
+
+cloudflared tunnel create cursor-deepseek
+# genera un UUID y un archivo de credenciales en %USERPROFILE%\.cloudflared\
+```
+
+Crear `%USERPROFILE%\.cloudflared\config.yml`:
+
+```yaml
+tunnel: <UUID-que-te-dio-el-create>
+credentials-file: C:/Users/TU_USUARIO/.cloudflared/<UUID>.json
+
+ingress:
+  - hostname: deepseek.tudominio.com.ar
+    service: http://localhost:9000
+  - service: http_status:404
+```
+
+```powershell
+cloudflared tunnel ingress validate      # valida el config.yml
+cloudflared tunnel route dns cursor-deepseek deepseek.tudominio.com.ar
+# crea el CNAME en tu zona automaticamente
+```
+
+Uso diario: `launcher3-cloudflare-named.bat` — levanta Docker + proxy +
+`cloudflared tunnel run` (lee el `config.yml` solo) + configura Cursor con
+`https://deepseek.tudominio.com.ar/v1` (fijo, no hace falta re-pegar la URL
+en Cursor en cada reinicio).
+
+### Opción B — Cloudflare quick tunnel (sin cuenta, URL random)
+
+```bash
+cloudflared tunnel --url http://localhost:9000
+```
+
+Imprime una URL random `*.trycloudflare.com` que **cambia cada vez** que la
+relanzás. Cloudflare la documenta explícitamente como modo "para probar
+rápido", **sin garantía de uptime**. Medido 2026-07-31: 1.7-1.8s de latencia,
+mucho mejor que localtunnel, pero sin la estabilidad del Named Tunnel.
+Uso: `launcher2-cloudflare.bat`.
+
+### Opción C — ngrok
 
 1. Cuenta en https://ngrok.com y descarga ngrok para Windows
 2. `ngrok config add-authtoken TU_TOKEN`
@@ -60,19 +113,16 @@ ngrok http 9000
 
 Copia la URL **HTTPS** que muestra, por ejemplo: `https://abc123.ngrok-free.app`
 
-### Opción B — Cloudflare Tunnel
-
-```bash
-cloudflared tunnel --url http://localhost:9000
-```
-
-### Opción C — localtunnel (sin instalar ngrok)
+### Opción D — localtunnel (no recomendado, latencia alta)
 
 ```bash
 npx localtunnel --port 9000
 ```
 
-Usa la URL que te devuelva (debe ser `https://...`).
+Usa la URL que te devuelva (debe ser `https://...`). Uso: `launcher.bat`
+(el launcher original). Medido 2026-07-31: **24.22s** de latencia para el
+mismo request que en Cloudflare tardó 1.2-1.8s — localtunnel se degrada sin
+aviso. Mantenido solo para comparar si algún día Cloudflare fallara.
 
 ## Paso 4 — Configurar Cursor
 
@@ -91,25 +141,42 @@ Usa la URL que te devuelva (debe ser `https://...`).
 
    Importante: termina en `/v1`, sin barra extra al final.
 
-3. **Add Custom Model** — preferí nombres del catálogo Cursor (BYOK).
-   Cursor a veces rechaza IDs custom **antes** de hablar con tu túnel:
+3. **Add Custom Model** — usá nombres que Cursor no hijackee a Grok/Composer.
 
-   | Nombre en Cursor (Add Custom Model) | A qué va el proxy |
-   |---|---|
-   | `gpt-4o` | `deepseek-v4-flash` (rápido, recomendado) |
-   | `gpt-4.1` | `deepseek-v4-flash` |
-   | `o3` / `o1` | `deepseek-v4-pro` (premium / razonamiento) |
+   | Nombre en Cursor (Add Custom Model) | A qué va el proxy | Notas |
+   |---|---|---|
+   | `ds-flash` | `deepseek-v4-flash` | **Recomendado** (neutro, BYOK) |
+   | `ds-pro` | `deepseek-v4-pro` | **Recomendado** (neutro, BYOK) |
+   | `gpt-4o` | `deepseek-v4-flash` | Alias catálogo; a veces sirve |
+   | `o3` / `o1` | `deepseek-v4-pro` | **Evitar en Agent**: Cursor puede saltar solo a **Grok** |
+   | `deepseek-v4-flash` / `deepseek-v4-pro` | passthrough | Solo si tu build no dice *not valid* |
 
-   Si tu versión de Cursor acepta `deepseek-v4-flash` / `deepseek-v4-pro`, también sirven
-   (passthrough). Si ves **Model name is not valid**, usá la tabla de arriba.
+   No uses `deepseek/deepseek-v4-pro` (OpenRouter). Evitá `deepseek-chat` como nombre principal.
 
-   No uses `deepseek/deepseek-v4-pro` (ID de OpenRouter). Evitá `deepseek-chat` como nombre
-   principal (alias legacy → flash).
+### Si elegís un modelo y Cursor salta solo a Grok
 
-4. Desactiva temporalmente otros modelos custom conflictivos, pulsa **Verify**.
+Eso **no** es el proxy. Grok/Composer son first-party de Cursor: esa request
+**nunca** llega a `loca.lt` (por eso los logs quedan en solo `GET /v1/models`).
 
-5. Abrí un **chat nuevo** y elegí `gpt-4o` (flash) u `o3` (pro). Los chats viejos a veces
-   cachean el model ID incorrecto.
+Qué hacer:
+
+1. Settings → Models → Add Custom Model: `ds-pro` (o `ds-flash`).
+2. OpenAI API Key **ON** + misma `sk-` que `DEEPSEEK_API_KEY` + **Verify**.
+3. Override Base URL ON (tu túnel `/v1`).
+4. En el picker: elegí **explícitamente** `ds-pro` — no Auto, no Grok, no Composer.
+5. **Chat nuevo**. Si el picker vuelve a Grok, cancelá y re-elegí `ds-pro`.
+6. Mandá “hola” y mirá: `docker logs --tail 20 cursor-deepseek` → tiene que haber
+   `POST /v1/chat/completions`. Sin POST = sigue sin DeepSeek.
+
+### Por qué a veces hay que mentir el label
+
+1. Cursor valida el string del modelo en el **cliente** antes del túnel.
+2. `deepseek-v4-*` → a veces *Model name is not valid* (cero request).
+3. `o3` → Cursor lo trata como modelo propio y, con BYOK/override, puede fallar
+   y caer a Auto/Grok (cero request al proxy).
+4. Nombres neutros (`ds-pro`) + mapeo en el proxy = camino más estable hoy.
+
+**Prueba de verdad:** solo cuenta el `POST` en logs del container.
 
 ## Nota sobre modelos
 
@@ -137,6 +204,51 @@ docker run --rm -p 9000:9000 --env-file .env cursor-deepseek ./proxy -model pro
 ```
 
 También puedes seleccionar `deepseek-v4-pro` directamente en Cursor sin cambiar el flag, ya que el proxy ahora respeta el modelo que envías desde Cursor.
+
+## Visión (imágenes) — routing automático a OpenRouter
+
+DeepSeek **no es multimodal**: la API rechaza contenido `image_url` (HTTP 400 `unknown variant 'image_url'`). El proxy resuelve esto con **routing automático por contenido**:
+
+- **Request de solo texto** → DeepSeek (igual que siempre, `deepseek-v4-flash` / `deepseek-v4-pro`).
+- **Request que contiene una imagen** (`image_url` en cualquier mensaje) → se redirige a **OpenRouter** con un modelo de visión, y la respuesta vuelve a Cursor con tu alias original (`ds-flash` / `ds-pro`). **Transparente: no cambiás nada en Cursor.**
+
+### Cómo funciona
+
+1. El proxy escanea los `messages[]` del request en busca de bloques `content` con `type: "image_url"`.
+2. Si no hay imagen: comportamiento actual (mapeo de modelo, flatten de contenido, thinking mode).
+3. Si hay imagen:
+   - Se **omite el flatten** (los bloques de imagen se conservan tal cual).
+   - Se eliminan campos que el modelo de visión no entiende (`thinking`, `reasoning_effort`).
+   - El request se reenvía a `https://openrouter.ai/api/v1/chat/completions` con el modelo de visión configurado.
+   - La respuesta (streaming o no) se reescribe con el modelo original que pidió Cursor.
+
+### Configuración
+
+```bash
+# en .env
+OPENROUTER_API_KEY=sk-or-v1-...        # ya existente
+VISION_MODEL=google/gemma-4-26b-a4b-it:free   # opcional, default es este
+```
+
+Modelos free con visión en OpenRouter verificados (2026-08-01):
+
+| Modelo | Contexto | Nota |
+|---|---|---|
+| `google/gemma-4-26b-a4b-it:free` | 262K | **Default** — Gemma 4, 4B activos (rápido) |
+| `google/gemma-4-31b-it:free` | 262K | Gemma 4 31B denso |
+| `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | 256K | Con razonamiento (mayor latencia) |
+| `nvidia/nemotron-nano-12b-v2-vl:free` | 128K | Chico y veloz |
+| `nvidia/nemotron-3.5-content-safety:free` | 128K | Modelo de safety |
+
+El catálogo free cambia con frecuencia — para ver los vigentes: `https://openrouter.ai/models` filtrando por `:free` y multimodal.
+
+### Límites y advertencias
+
+- **Free tier de OpenRouter: 50 requests/día** (20 RPM) sin cargar crédito; **1000/día** con USD 10 o más de crédito cargado.
+- El modelo de visión **no es DeepSeek**: para entender la imagen se usa Gemma/Nemotron de OpenRouter. DeepSeek sigue siendo el motor para todo lo demás (código, texto).
+- La latencia del resumen de imagen depende del proveedor free (puede variar en picos de uso).
+- Si `OPENROUTER_API_KEY` no está en `.env`, un request con imagen responde error claro (`500 {"error":"VISION_ENABLED pero OPENROUTER_API_KEY no configurada"}`) — el texto normal sigue andando.
+- **Alcance actual**: el routing aplica a `/v1/chat/completions` (el endpoint que usa Cursor BYOK). El endpoint Anthropic (`/anthropic/v1/messages`) todavía no rutea imágenes.
 
 ## Usar el proxy desde cualquier herramienta (no solo Cursor)
 
@@ -252,7 +364,7 @@ Si ves `Warning: .env file not found` pero justo después `Starting proxy server
 | Síntoma | Qué hacer |
 |--------|-----------|
 | 401 Unauthorized | La key en Cursor debe ser **idéntica** a `DEEPSEEK_API_KEY` en `.env` |
-| **Model name is not valid** (`deepseek-v4-pro`, etc.) | **No es el túnel.** Cursor valida el nombre en su lado y ni siquiera hace `POST` al proxy. Workaround: Add Custom Model `gpt-4o` (→ flash) u `o3`/`o1` (→ pro). Key OpenAI ON. Chat nuevo. |
+| **Model name is not valid** (`ds-pro`, `deepseek-v4-pro`, etc.) | **Casi siempre: OpenAI API Key toggle OFF** (staff Cursor). Con override ON y key OFF, el backend de Cursor rechaza IDs custom. Reactivá el toggle, pegá la misma `sk-` del `.env`, Verify, chat nuevo. Si persiste: `gpt-4o` (→ flash). |
 | Model not found (API DeepSeek) | Usá IDs/aliases de la tabla del Paso 4; no nombres con prefijo `deepseek/` |
 | Verify falla / timeout | ¿Está Docker + proxy + túnel los tres activos? Probá: `curl -sS https://TU.loca.lt/v1/models` → si responde JSON 401 del proxy, el túnel está OK |
 | Override ON pero chat no llega al proxy | Revisá `docker logs cursor-deepseek`: si no hay `POST /v1/chat/completions`, Cursor cortó antes (modelo inválido o key OFF) |
@@ -329,7 +441,7 @@ Fuentes: [danilofalcao/cursor-deepseek issues](https://github.com/danilofalcao/c
 | Curl al túnel OK, Cursor no | Modelo de prueba oficial del upstream: **`gpt-4o`** (no deepseek-*). Key toggle a veces se apaga solo tras error → reactivar. Atajo: `Ctrl+Shift+0` |
 | `Model name is not valid: deepseek-v4-pro` | Bug BYOK de Cursor (post-update / subagents). Staff: **actualizar Cursor**. Tras fix, el error desapareció. Si persiste: alias `gpt-4o`/`o3` |
 | `reasoning_content ... must be passed back` | Cursor no reenvía thinking en tool calls. Workaround: [yxlao/deepseek-cursor-proxy](https://github.com/yxlao/deepseek-cursor-proxy) o `DEEPSEEK_THINKING_ENABLED=false` |
-| Túnel inestable (loca.lt 503) | Upstream recomienda **Cloudflare Tunnel** o **ngrok**, no localtunnel. [#15](https://github.com/danilofalcao/cursor-deepseek/issues/15), [#29](https://github.com/danilofalcao/cursor-deepseek/issues/29) |
+| Túnel inestable (loca.lt 503 o lento) | Upstream recomienda **Cloudflare Tunnel** o **ngrok**, no localtunnel. [#15](https://github.com/danilofalcao/cursor-deepseek/issues/15), [#29](https://github.com/danilofalcao/cursor-deepseek/issues/29). Medido 2026-07-31: mismo request 1.27s local vs 24.22s vía loca.lt — 20x de tax solo por el túnel. |
 | Requisito | **Cursor Pro** + saldo DeepSeek. Sin Pro, BYOK Agent/Composer no anda. |
 
 ### Receta mínima que usa el autor del proxy
@@ -437,3 +549,12 @@ O abre `http://localhost:9000/` en el navegador y usa el botón **⏹ Apagar pro
 
 - **2026-07-20**: Diagnóstico en vivo — túnel `loca.lt` y proxy `:9000` OK (mismo 401 sin auth). El error de Cursor `Model name is not valid: 'deepseek-v4-pro'` es validación BYOK del cliente (no llega `POST` al proxy). Docs + aliases `gpt-4o`/`gpt-4.1`→flash, `o1`/`o3`→pro; checklist en launcher.
 - **2026-07-20 (b)**: Investigación upstream `danilofalcao/cursor-deepseek` (#2,#5,#15,#29) + foro Cursor (#160796) + `yxlao/deepseek-cursor-proxy`. Receta oficial: key DeepSeek + Verify + modelo `gpt-4o`; post-update reactivar toggle; Cloudflare/ngrok preferible a localtunnel; reasoning_content → proxy de yxlao o thinking off.
+- **2026-07-30**: Re-diagnóstico con launcher OK (`twelve-games-mate.loca.lt`). Proxy Up, local+túnel 401 idéntico, `chatgpt.baseUrl` correcto. Logs del container: solo `GET /v1/models` (nuestros curls), **cero** `POST /v1/chat/completions`. Conclusión firme: el launcher ya está funcionando; Cursor corta por el ID visible `deepseek-v4-pro` antes de hablar con el túnel. Fix operativo: custom model `o3` (→ pro) o `gpt-4o` (→ flash) + chat nuevo. No hace falta tocar Docker ni la API key del `.env` si el túnel ya da 401 del proxy.
+- **2026-07-30 (b)**: Doc del “por qué el alias de otra compañía”: es label BYOK de Cursor, no provider real. Criterio de verdad = `POST` en logs del proxy; chat que “anda” sin POST = modelos Cursor, no DeepSeek.
+- **2026-07-30 (c)**: Usuario confirma: elige `o3` y Cursor salta solo a Grok; logs siguen sin `POST`. Aliases neutros `ds-pro`/`ds-flash` en `mapModel` + docs/checklist (evitar o3 en Agent; Grok = first-party, nunca llega al túnel). Rebuild Docker obligatorio.
+- **2026-07-31**: Tras relaunch OK (`shaggy-cameras-join.loca.lt`), vuelve `Model name is not valid: 'ds-pro'` con cero POST. Staff Cursor: ese error = key OpenAI no adjuntada (toggle OFF). Docs: priorizar reactivar key+Verify sobre cambiar nombre/túnel.
+- **2026-07-31 (b)**: Hipótesis descartada — `ds-flash` con `thinking:false` también tardó. Medido con cronómetro, mismo body, sin reasoning: **local `:9000` → DeepSeek: 1.27s**. **Mismo request vía túnel `loca.lt`: 24.22s**. Culpable real: el túnel gratuito `loca.lt`, no el reasoning effort (revertido a `high` a pedido del usuario). En un turno de Agent con varios round-trips, ese ~20x de latencia por request se acumula a minutos.
+- **2026-07-31 (c)**: Migrado a **Cloudflare Tunnel** (quick tunnel, sin cuenta). `winget upgrade Cloudflare.cloudflared` (2025.4.0→2026.7.3, el binario no estaba en PATH tras la instalación previa). Mismo request cronometrado vía Cloudflare: **1.81s** (vs 24.22s en loca.lt). `chatgpt.baseUrl` actualizado a la URL `*.trycloudflare.com`. Pendiente: el launcher (`launcher.ps1`) sigue usando `npx localtunnel`; falta migrarlo a `cloudflared tunnel --url` para que quede persistente entre reinicios (hoy el túnel de Cloudflare se lanzó a mano, no vía launcher, y es efímero: se pierde si se cierra la terminal o Windows).
+- **2026-07-31 (d)**: Creado `launcher2-cloudflare.bat`/`.ps1` (nuevo, no reemplaza a `launcher.bat`) — mismo flujo Docker+proxy, pero usa `cloudflared tunnel --url` en vez de `npx localtunnel`. Probado end-to-end de forma independiente: proxy Up, túnel registrado sin errores, `settings.json` autoconfigurado, request real **1.70s**.
+- **2026-07-31 (e)**: Usuario señala correctamente que "sin cuenta" fue mal encuadrado — el quick tunnel no *requiere* cuenta, pero el usuario sí tiene una cuenta Cloudflare real (con dominios `marascg.com.ar`, `peritando.com.ar`, `queco.com.ar`). Migrado a **Named Tunnel**: `cloudflared tunnel login` (autorizado automáticamente, sesión de navegador ya activa) → `cloudflared tunnel create cursor-deepseek` (UUID `2f739678-119e-4155-af7e-230b920c6fed`) → `config.yml` en `%USERPROFILE%\.cloudflared\` con ingress a `localhost:9000` → `cloudflared tunnel route dns cursor-deepseek deepseek.marascg.com.ar` (CNAME creado en la zona). Nuevo `launcher3-cloudflare-named.bat`/`.ps1` (no toca los anteriores): usa `cloudflared tunnel run` (lee `config.yml` solo, sin parsear URL random). Probado end-to-end: 4 conexiones QUIC registradas (vs 1 en quick tunnel), `settings.json` → `https://deepseek.marascg.com.ar/v1`, request real **1.44s**, `POST /v1/chat/completions` confirmado en logs del proxy. URL fija, no vuelve a cambiar entre reinicios.
+- **2026-08-01**: Prueba de visión con imagen real (PNG 440KB, screenshot). Resultado concluyente: **el modelo DeepSeek no es multimodal**. Envío de la imagen en base64 (`image_url`) directo a `api.deepseek.com` con `deepseek-v4-flash` → HTTP 400 `unknown variant 'image_url', expected 'text'`. Implicaciones: (1) Cursor muestra el adjunto pero el modelo de atrás no puede procesarlo — el asistente recibe la referencia al archivo pero no los píxeles; (2) el proxy también aplana contenido multimodal a texto (`handlePassthrough`, bloques `type:"image_url"` se descartan), pero aunque se arreglara eso, la API de DeepSeek igual rechaza imágenes; (3) el túnel quedó descartado como causa con evidencia — la imagen se lee de disco local y el rechazo ocurre en la API upstream. Si se necesita visión real, hay que usar un modelo multimodal (no DeepSeek vía este setup).

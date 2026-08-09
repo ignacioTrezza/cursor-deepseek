@@ -1,0 +1,41 @@
+---
+description: SDD — mantener el starter actualizado en proyectos derivados
+globs:
+  - ".sdd-version"
+  - "tools/**"
+  - ".cursor/**"
+  - "CHANGELOG.md"
+alwaysApply: false
+---
+
+# Mantener el starter actualizado (SDD)
+
+Cada proyecto SDD tiene una version de starter registrada en `.sdd-version`. Cuando se publican mejoras en el starter (nuevas rules, skills, tools, CI scripts), el proyecto puede actualizarse.
+
+## Cuándo aplicar esta rule
+
+- El usuario menciona "actualizar" o "upgrade" del starter.
+- Se editan archivos en `tools/`, `.cursor/`, o se toca `CHANGELOG.md`.
+- Un agente detecta que el proyecto usa una version vieja del starter (`.sdd-version` menor que la ultima publicada).
+- Se agrega un nuevo automation, skill o rule al starter que el proyecto no tiene.
+
+## Flujo de upgrade
+
+1. Verificar `.sdd-version` actual.
+2. Comparar contra `CHANGELOG.md` de la version target del starter.
+3. Clasificar cambios: safe overlay (automático), merge candidate (confirmar), no touch (ignorar).
+4. Usar `tools/upgrade-sdd.mjs` para aplicar.
+
+## No hacer
+
+- Actualizar el starter sin revisar el diff (usar `--dry-run` primero).
+- Tocar `documentacion/producto/`, `insumos/`, `evolucion/`, `este_proyecto/` ni `comunicacion-*/` durante un upgrade.
+- Sobrescribir merge candidates sin verificar si el proyecto los personalizó.
+
+## Referencia
+
+- Skill: `actualizar-starter`
+- Comando: `/actualizar-starter`
+- Script: `tools/upgrade-sdd.mjs`
+- Changelog: `CHANGELOG.md`
+- EVO: `documentacion/desarrollo/evolucion/EVO-2026-08-05-upgrade-strategy.md`
