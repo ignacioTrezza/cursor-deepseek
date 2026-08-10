@@ -1,0 +1,50 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=DeepSeek
+Comment=Proxy + túnel Cloudflare (cursor-deepseek)
+Icon=applications-internet
+Terminal=false
+StartupNotify=false
+Categories=Development;
+Actions=up;down;restart;status;logs;watch;smoke;models;
+
+[Desktop Action up]
+Name=Levantar
+Exec=/home/itrezza/Proyectos/cursor-deepseek/tools/cursor-deepseek-ctl.sh hold up
+Terminal=true
+
+[Desktop Action down]
+Name=Apagar
+Exec=/home/itrezza/Proyectos/cursor-deepseek/tools/cursor-deepseek-ctl.sh hold down
+Terminal=true
+
+[Desktop Action restart]
+Name=Reiniciar
+Exec=/home/itrezza/Proyectos/cursor-deepseek/tools/cursor-deepseek-ctl.sh hold restart
+Terminal=true
+
+[Desktop Action status]
+Name=Estado
+Exec=/home/itrezza/Proyectos/cursor-deepseek/tools/cursor-deepseek-ctl.sh hold status
+Terminal=true
+
+[Desktop Action logs]
+Name=Logs en vivo
+Exec=/home/itrezza/Proyectos/cursor-deepseek/tools/cursor-deepseek-ctl.sh logs
+Terminal=true
+
+[Desktop Action watch]
+Name=Watch (POST/GET)
+Exec=/home/itrezza/Proyectos/cursor-deepseek/tools/cursor-deepseek-ctl.sh watch
+Terminal=true
+
+[Desktop Action smoke]
+Name=Diagnostico completo
+Exec=/home/itrezza/Proyectos/cursor-deepseek/tools/cursor-deepseek-ctl.sh hold smoke
+Terminal=true
+
+[Desktop Action models]
+Name=Probar /v1/models
+Exec=/home/itrezza/Proyectos/cursor-deepseek/tools/cursor-deepseek-ctl.sh hold models
+Terminal=true

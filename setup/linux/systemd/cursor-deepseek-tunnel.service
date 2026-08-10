@@ -1,0 +1,16 @@
+[Unit]
+Description=Cloudflare named tunnel deepseek.marascg.com.ar -> localhost:9000
+After=cursor-deepseek-proxy.service network-online.target
+Wants=network-online.target
+Requires=cursor-deepseek-proxy.service
+
+[Service]
+Type=simple
+# Espera hasta 90s a que el proxy responda antes de levantar el túnel.
+ExecStartPre=/bin/sh -c 'i=0; until curl -sf --max-time 2 http://127.0.0.1:9000/ >/dev/null 2>&1; do i=$((i+1)); [ "$i" -ge 90 ] && exit 1; sleep 1; done'
+ExecStart=%h/.local/bin/cloudflared tunnel run
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=cursor-deepseek.target

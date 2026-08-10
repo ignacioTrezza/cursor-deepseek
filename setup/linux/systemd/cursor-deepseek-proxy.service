@@ -1,0 +1,22 @@
+[Unit]
+Description=Cursor DeepSeek proxy (Docker, puerto 9000)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Limpia un container previo (por ej. el de una terminal vieja) y libera el puerto.
+ExecStartPre=-/usr/bin/docker rm -f cursor-deepseek
+# Rebuild con cache (rápido) para que cambios del Dockerfile/proxy.go tomen efecto.
+ExecStartPre=/usr/bin/docker build -t cursor-deepseek %h/Proyectos/cursor-deepseek
+ExecStart=/usr/bin/docker run --rm --name cursor-deepseek -p 9000:9000 \
+    --add-host=host.docker.internal:host-gateway \
+    --env-file %h/Proyectos/cursor-deepseek/.env \
+    -v %h/Proyectos/cursor-deepseek/.env:/app/.env:ro \
+    cursor-deepseek
+ExecStop=/usr/bin/docker stop cursor-deepseek
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=cursor-deepseek.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Ollama (LLM local, puerto 11434)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ollama serve
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

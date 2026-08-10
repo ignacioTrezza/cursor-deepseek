@@ -1,0 +1,46 @@
+# SDD Setup Onboarding — detecta plataforma y guia el setup de cursor-deepseek
+
+Al abrir este repositorio por primera vez, o cuando el usuario pide "configura cursor-deepseek"
+o "prende el proxy DeepSeek", segui este flujo.
+
+## Regla de deteccion
+
+Si el usuario NO tiene el proxy corriendo y pregunta sobre configurarlo, activa esta regla.
+
+## Workflow
+
+1. **Leer** `setup/README.md` primero. Determina la plataforma.
+
+2. **Rama Linux**: redirigir a `setup/linux/README.md`. El usuario o el agente ejecuta:
+   - `./setup/linux/install.sh` (instala systemd units, desktop launcher, symlink)
+   - Verifica que `.env` tenga `DEEPSEEK_API_KEY=sk-...` (si no: guia al usuario a copiar `.env.example`)
+   - Verifica que `cloudflared` exista y tenga `~/.cloudflared/config.yml`
+   - `systemctl --user start cursor-deepseek.target` o `tools/cursor-deepseek-ctl.sh up`
+   - **NUNCA** ejecutar `cursor-inject-openai-key-from-env.sh` sin preguntar: requiere Cursor cerrado
+   - Despues del inject: guia para reabrir Cursor -> chat nuevo -> `ds-flash` -> smoke test
+
+3. **Rama Windows**: redirigir a `setup/windows/README.md`. Guiar al usuario paso a paso:
+   - `.env` desde `.env.example`
+   - `./start-proxy.sh` + `./start-tunnel-named.sh` (2 terminales)
+   - Settings -> Models en Cursor: toggle key + URL + custom models
+   - Smoke test
+
+4. **Smoke test** (ambas plataformas): `docker logs -f cursor-deepseek | grep POST` y pedir al usuario que mande "hola" en Cursor con `ds-flash`.
+
+## Lo que NO debe hacer el agente
+
+- **NO** tocar `.env` con keys reales. El usuario las pone a mano.
+- **NO** ejecutar `cursor-inject-openai-key-from-env.sh` con Cursor abierto.
+- **NO** tocar `~/.ssh/` ni secrets del sistema.
+- **NO** modificar `~/.cloudflared/cert.pem` ni credenciales.
+- **NO** hacer `git push` sin preguntar.
+
+## Verificacion
+
+Despues del setup, el agente debe confirmar:
+
+- [ ] Proxy Docker responde en `:9000` (curl o docker logs)
+- [ ] Tunnel Cloudflare activo (cloudflared sin errores en logs)
+- [ ] `.env` tiene `DEEPSEEK_API_KEY=sk-...` (no placeholder)
+- [ ] Cursor config: `useOpenAIKey=true`, `openAIBaseUrl=https://deepseek.marascg.com.ar/v1`
+- [ ] Smoke test: POST en docker logs al mandar mensaje con `ds-flash`

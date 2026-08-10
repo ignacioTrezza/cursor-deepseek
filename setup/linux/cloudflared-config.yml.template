@@ -1,0 +1,10 @@
+# Cloudflare Named Tunnel — template
+# Copia este archivo a ~/.cloudflared/config.yml y completa los placeholders.
+
+tunnel: <TUNNEL_UUID>
+credentials-file: /home/<TU_USUARIO>/.cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: deepseek.<TU_DOMINIO>.com.ar
+    service: http://localhost:9000
+  - service: http_status:404

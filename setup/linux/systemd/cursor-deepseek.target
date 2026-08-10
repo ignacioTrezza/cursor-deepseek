@@ -1,0 +1,9 @@
+[Unit]
+Description=Cursor DeepSeek: proxy + túnel Cloudflare
+Documentation=file:%h/Proyectos/cursor-deepseek/SETUP-CURSOR-LINUX.md
+Wants=cursor-deepseek-proxy.service cursor-deepseek-tunnel.service
+After=cursor-deepseek-proxy.service cursor-deepseek-tunnel.service
+BindsTo=cursor-deepseek-proxy.service
+
+[Install]
+WantedBy=default.target
