@@ -38,54 +38,56 @@ else
   fail "Proxy local raro: HTTP $LOCAL_CODE — $LOCAL_BODY"
 fi
 
-# ── Capa 2: Túnel ────────────────────────────────────────────────────────────
+# ── Capa 2: Túnel HTTPS (Cloudflare named; fallback localtunnel) ─────────────
 info "Capa 2 — Túnel HTTPS"
-TUNNEL_LOG="${TEMP:-/tmp}/cursor-deepseek-tunnel.log"
-if [[ ! -f "$TUNNEL_LOG" ]]; then
-  TUNNEL_LOG="/tmp/cursor-deepseek-tunnel.log"
-fi
-
 TUNNEL_URL=""
-if [[ -f "$TUNNEL_LOG" ]]; then
-  TUNNEL_URL=$(grep -oE 'https://[a-z0-9-]+\.loca\.lt' "$TUNNEL_LOG" | head -1 || true)
-fi
-
-if [[ -z "$TUNNEL_URL" ]]; then
-  fail "No hay URL de túnel en $TUNNEL_LOG"
-  warn "Relanzá launcher.bat o: npx localtunnel --port 9000"
+CF_HOST="https://deepseek.marascg.com.ar"
+TUNNEL_CODE=$(curl -sS -m 8 -o /tmp/cds-tunnel-models.json -w '%{http_code}' "${CF_HOST}/v1/models" 2>/dev/null || echo "000")
+TUNNEL_BODY=$(cat /tmp/cds-tunnel-models.json 2>/dev/null || echo "")
+if [[ "$TUNNEL_CODE" == "401" && "$TUNNEL_BODY" == *"Authorization"* ]] || [[ "$TUNNEL_CODE" == "200" ]]; then
+  TUNNEL_URL="$CF_HOST"
+  ok "Cloudflare named tunnel OK: ${CF_HOST} (HTTP ${TUNNEL_CODE})"
 else
-  ok "Túnel en log: $TUNNEL_URL"
-  TUNNEL_CODE=$(curl -sS -m 12 -o /tmp/cds-tunnel-models.json -w '%{http_code}' "$TUNNEL_URL/v1/models" 2>/dev/null || echo "000")
-  TUNNEL_BODY=$(cat /tmp/cds-tunnel-models.json 2>/dev/null || echo "")
-  if [[ "$TUNNEL_CODE" == "401" && "$TUNNEL_BODY" == *"Authorization"* ]]; then
-    ok "Túnel llega al proxy (401 sin auth = esperado)"
-  elif [[ "$TUNNEL_CODE" == "200" ]]; then
-    ok "Túnel responde 200 en /v1/models"
+  warn "Cloudflare ${CF_HOST} → HTTP ${TUNNEL_CODE} (¿cloudflared + proxy?)"
+  TUNNEL_LOG="${TEMP:-/tmp}/cursor-deepseek-tunnel.log"
+  [[ -f "$TUNNEL_LOG" ]] || TUNNEL_LOG="/tmp/cursor-deepseek-tunnel.log"
+  if [[ -f "$TUNNEL_LOG" ]]; then
+    TUNNEL_URL=$(grep -oE 'https://[a-z0-9-]+\.loca\.lt' "$TUNNEL_LOG" | head -1 || true)
+  fi
+  if [[ -n "$TUNNEL_URL" ]]; then
+    TUNNEL_CODE=$(curl -sS -m 12 -o /tmp/cds-tunnel-models.json -w '%{http_code}' "$TUNNEL_URL/v1/models" 2>/dev/null || echo "000")
+    ok "Fallback localtunnel: $TUNNEL_URL (HTTP $TUNNEL_CODE)"
   else
-    fail "Túnel roto: HTTP $TUNNEL_CODE — $TUNNEL_BODY"
-    warn "localtunnel cambia URL al reiniciar. Relanzá el launcher."
+    fail "Sin túnel usable. En Linux: ./start-tunnel-named.sh (no loca.lt)"
   fi
 fi
 
-# ── Capa 3: settings.json de Cursor ─────────────────────────────────────────
-info "Capa 3 — Cursor settings.json"
-SETTINGS="${APPDATA:-$HOME/AppData/Roaming}/Cursor/User/settings.json"
-if [[ ! -f "$SETTINGS" ]]; then
-  fail "No encontré $SETTINGS"
-else
+# ── Capa 3: settings.json + openAIBaseUrl (Linux) ────────────────────────────
+info "Capa 3 — Cursor base URL"
+SETTINGS="${HOME}/.config/Cursor/User/settings.json"
+[[ -f "$SETTINGS" ]] || SETTINGS="${APPDATA:-}/Cursor/User/settings.json"
+if [[ -f "$SETTINGS" ]]; then
   CURSOR_URL=$(grep -oE 'https?://[^"]+/v1' "$SETTINGS" | head -1 || true)
-  if [[ -n "$CURSOR_URL" ]]; then
-    ok "Override en settings: $CURSOR_URL"
-    if [[ -n "$TUNNEL_URL" && "$CURSOR_URL" != "${TUNNEL_URL}/v1" ]]; then
-      fail "DESYNC: settings tiene otra URL que el túnel activo"
-      warn "Actualizá a: ${TUNNEL_URL}/v1  (Settings → Models → Override OpenAI Base URL)"
-    elif [[ -n "$TUNNEL_URL" ]]; then
-      ok "settings.json coincide con el túnel activo"
-    fi
-  else
-    warn "No hay baseUrl en settings.json (chatgpt.baseUrl / ai.openAiBaseUrl)"
-    warn "Pegá manualmente: ${TUNNEL_URL:-https://TU.loca.lt}/v1"
-  fi
+  [[ -n "$CURSOR_URL" ]] && ok "settings chatgpt.baseUrl: $CURSOR_URL" || warn "settings sin chatgpt.baseUrl"
+else
+  warn "No encontré settings.json (Linux: ~/.config/Cursor/User/)"
+fi
+if [[ -f "${HOME}/.config/Cursor/User/globalStorage/state.vscdb" ]]; then
+  python3 - <<'PY' 2>/dev/null || true
+import sqlite3, json
+from pathlib import Path
+db = Path.home() / ".config/Cursor/User/globalStorage/state.vscdb"
+key = "src.vs.platform.reactivestorage.browser.reactiveStorageServiceImpl.persistentStorage.applicationUser"
+con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+row = con.execute("SELECT value FROM ItemTable WHERE key=?", (key,)).fetchone()
+if row:
+    d = json.loads(row[0])
+    print(f"  openAIBaseUrl={d.get('openAIBaseUrl')}")
+    print(f"  useOpenAIKey={d.get('useOpenAIKey')}")
+sec = con.execute("SELECT length(value) FROM ItemTable WHERE key='secret://cursorAuth/openAIKey'").fetchone()
+print(f"  secret://cursorAuth/openAIKey len={sec[0] if sec else None}")
+con.close()
+PY
 fi
 
 # ── Capa 4: ¿Cursor pegó al proxy alguna vez? ────────────────────────────────

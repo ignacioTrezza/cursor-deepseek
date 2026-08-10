@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Diagnóstico en capas: proxy → túnel → settings Cursor → tráfico real
+set -euo pipefail
+
+RED='\033[0;31m'
+GRN='\033[0;32m'
+YLW='\033[1;33m'
+CYN='\033[0;36m'
+NC='\033[0m'
+
+ok()   { echo -e "${GRN}✓${NC} $*"; }
+warn() { echo -e "${YLW}!${NC} $*"; }
+fail() { echo -e "${RED}✗${NC} $*"; }
+info() { echo -e "${CYN}→${NC} $*"; }
+
+echo ""
+echo "========================================"
+echo "  cursor-deepseek · debug Cursor BYOK"
+echo "========================================"
+echo ""
+
+# ── Capa 1: Docker / proxy local ─────────────────────────────────────────────
+info "Capa 1 — Proxy Docker"
+if docker ps --filter name=cursor-deepseek --format '{{.Names}}' 2>/dev/null | grep -q cursor-deepseek; then
+  ok "Container cursor-deepseek corriendo"
+else
+  fail "Container NO corre. Ejecutá launcher.bat o ./start-proxy.sh"
+  exit 1
+fi
+
+LOCAL_CODE=$(curl -sS -m 5 -o /tmp/cds-local-models.json -w '%{http_code}' http://127.0.0.1:9000/v1/models 2>/dev/null || echo "000")
+LOCAL_BODY=$(cat /tmp/cds-local-models.json 2>/dev/null || echo "")
+if [[ "$LOCAL_CODE" == "401" && "$LOCAL_BODY" == *"Authorization"* ]]; then
+  ok "Proxy local responde (401 sin auth = esperado)"
+elif [[ "$LOCAL_CODE" == "200" ]]; then
+  ok "Proxy local responde 200 en /v1/models"
+else
+  fail "Proxy local raro: HTTP $LOCAL_CODE — $LOCAL_BODY"
+fi
+
+# ── Capa 2: Túnel ────────────────────────────────────────────────────────────
+info "Capa 2 — Túnel HTTPS"
+TUNNEL_LOG="${TEMP:-/tmp}/cursor-deepseek-tunnel.log"
+if [[ ! -f "$TUNNEL_LOG" ]]; then
+  TUNNEL_LOG="/tmp/cursor-deepseek-tunnel.log"
+fi
+
+TUNNEL_URL=""
+if [[ -f "$TUNNEL_LOG" ]]; then
+  TUNNEL_URL=$(grep -oE 'https://[a-z0-9-]+\.loca\.lt' "$TUNNEL_LOG" | head -1 || true)
+fi
+
+if [[ -z "$TUNNEL_URL" ]]; then
+  fail "No hay URL de túnel en $TUNNEL_LOG"
+  warn "Relanzá launcher.bat o: npx localtunnel --port 9000"
+else
+  ok "Túnel en log: $TUNNEL_URL"
+  TUNNEL_CODE=$(curl -sS -m 12 -o /tmp/cds-tunnel-models.json -w '%{http_code}' "$TUNNEL_URL/v1/models" 2>/dev/null || echo "000")
+  TUNNEL_BODY=$(cat /tmp/cds-tunnel-models.json 2>/dev/null || echo "")
+  if [[ "$TUNNEL_CODE" == "401" && "$TUNNEL_BODY" == *"Authorization"* ]]; then
+    ok "Túnel llega al proxy (401 sin auth = esperado)"
+  elif [[ "$TUNNEL_CODE" == "200" ]]; then
+    ok "Túnel responde 200 en /v1/models"
+  else
+    fail "Túnel roto: HTTP $TUNNEL_CODE — $TUNNEL_BODY"
+    warn "localtunnel cambia URL al reiniciar. Relanzá el launcher."
+  fi
+fi
+
+# ── Capa 3: settings.json de Cursor ─────────────────────────────────────────
+info "Capa 3 — Cursor settings.json"
+SETTINGS="${APPDATA:-$HOME/AppData/Roaming}/Cursor/User/settings.json"
+if [[ ! -f "$SETTINGS" ]]; then
+  fail "No encontré $SETTINGS"
+else
+  CURSOR_URL=$(grep -oE 'https?://[^"]+/v1' "$SETTINGS" | head -1 || true)
+  if [[ -n "$CURSOR_URL" ]]; then
+    ok "Override en settings: $CURSOR_URL"
+    if [[ -n "$TUNNEL_URL" && "$CURSOR_URL" != "${TUNNEL_URL}/v1" ]]; then
+      fail "DESYNC: settings tiene otra URL que el túnel activo"
+      warn "Actualizá a: ${TUNNEL_URL}/v1  (Settings → Models → Override OpenAI Base URL)"
+    elif [[ -n "$TUNNEL_URL" ]]; then
+      ok "settings.json coincide con el túnel activo"
+    fi
+  else
+    warn "No hay baseUrl en settings.json (chatgpt.baseUrl / ai.openAiBaseUrl)"
+    warn "Pegá manualmente: ${TUNNEL_URL:-https://TU.loca.lt}/v1"
+  fi
+fi
+
+# ── Capa 4: ¿Cursor pegó al proxy alguna vez? ────────────────────────────────
+info "Capa 4 — Tráfico desde Cursor (docker logs)"
+POST_COUNT=$(docker logs cursor-deepseek 2>&1 | grep -c 'POST /v1/chat/completions' || true)
+GET_MODELS=$(docker logs cursor-deepseek 2>&1 | grep -c 'GET /v1/models' || true)
+
+if [[ "$POST_COUNT" -gt 0 ]]; then
+  ok "Cursor SÍ llegó al proxy ($POST_COUNT POST /v1/chat/completions)"
+  docker logs cursor-deepseek 2>&1 | grep -E 'POST /v1/chat/completions|Invalid|error|401|403|500' | tail -5 | sed -E 's/sk-[A-Za-z0-9_-]+/[REDACTED]/g'
+else
+  fail "Cursor NUNCA mandó POST al proxy"
+  warn "El error es ANTES del túnel: validación de modelo en Cursor"
+  echo ""
+  echo "  Workaround post-update Cursor:"
+  echo "    1. OpenAI API Key toggle ON (misma sk- que DEEPSEEK_API_KEY)"
+  echo "    2. Add Custom Model: gpt-4o  (flash)  u  o3  (pro)"
+  echo "    3. NO uses deepseek-v4-pro como nombre visible"
+  echo "    4. Chat NUEVO + elegí gpt-4o u o3"
+  echo "    5. Reiniciá Cursor si el toggle se apagó solo tras un error"
+fi
+
+info "GET /v1/models en logs del proxy: $GET_MODELS (Verify o curls manuales)"
+
+# ── Modo watch (opcional) ────────────────────────────────────────────────────
+echo ""
+if [[ "${1:-}" == "--watch" ]]; then
+  info "Modo watch: mandá un mensaje en Cursor y mirá si aparece POST..."
+  docker logs -f cursor-deepseek 2>&1 | grep --line-buffered -E 'GET|POST|Invalid|error|401|403|500|deepseek|gpt-4|o3' | sed -E 's/sk-[A-Za-z0-9_-]+/[REDACTED]/g'
+else
+  info "Para ver tráfico en vivo: ./debug-cursor.sh --watch"
+  info "En otra terminal, mandá 'hola' en Cursor con gpt-4o seleccionado"
+fi
+echo ""

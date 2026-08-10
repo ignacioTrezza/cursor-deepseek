@@ -100,10 +100,30 @@ Manda "hola" en Cursor con `ds-flash`. Si ves `POST /v1/chat/completions`, todo 
 | Toggle se apaga solo tras un error | Bug conocido post-update. Reactivalo manualmente |
 | Cloudflared "tunnel not found" | Verifica `config.yml` en `%USERPROFILE%\.cloudflared\` |
 
-## Launchers (pendientes de rescatar de Windows)
+## Launchers Windows
 
-Historicamente existieron `launcher.bat`, `launcher2-cloudflare.bat`, `launcher3-cloudflare-named.bat`.
-Si los rescatas del backup de Windows, agregalos a este directorio.
+Rescatados de `Desktop/asd/cursor-deepseek/` (migración Windows → Linux, 2026-08-10).
+Completán el paquete que había quedado vacío.
+
+| Script | Qué hace |
+|--------|----------|
+| `launcher.bat` / `launcher.ps1` | Launcher general: levanta proxy + tunnel + configura Cursor (espera `TunnelWaitSeconds`). Doble clic en `.bat`; ejecuta el `.ps1` con `ExecutionPolicy Bypass` |
+| `launcher2-cloudflare.bat` / `.ps1` | Variante para **quick tunnel** de Cloudflare |
+| `launcher3-cloudflare-named.bat` / `.ps1` | Variante para **named tunnel** (hostname propio, ej. `deepseek.marascg.com.ar`) |
+| `crear-acceso-directo.ps1` | Crea el acceso directo `cursor-deepseek.lnk` en el Escritorio de Windows |
+| `debug-cursor.sh` | Script de diagnóstico (Git Bash): revisa proxy, tunnel y config de Cursor |
+
+### Flujo típico
+
+1. Preparar `.env` con la `DEEPSEEK_API_KEY` (ver "Instalacion rapida" arriba).
+2. Crear el acceso directo: `powershell -ExecutionPolicy Bypass -File crear-acceso-directo.ps1`.
+   Si usás named tunnel, ajustá `targetPath`/`WorkingDirectory` del `.ps1` a tu layout real.
+3. Doble clic en `cursor-deepseek.lnk` (o corré `launcher.bat` / el `.bat` de la variante que uses).
+4. En Cursor: Settings → Models → toggle OpenAI API Key ON + key del `.env` + Base URL + custom models.
+5. Verificación real: `docker logs -f cursor-deepseek` y ver `POST /v1/chat/completions`.
+
+> Ojo: los `.ps1` traen `$ProjectDir` con paths Windows del momento (ej. `F:\ignacio\Desktop\...`
+> o `C:\Users\mercel\Desktop\asd\...`). Ajustalos a dónde vivan en TU Windows actual.
 
 ## Documentacion completa
 
@@ -116,3 +136,4 @@ La bitacora historica esta en `SETUP-CURSOR-ES.md` (raiz del repo). Incluye:
 ## evolucion
 
 - 2026-08-10: Paquete Windows creado como parte del empaquetado BYOK. Referencia a launchers legacy.
+- 2026-08-10: Launchers Windows rescatados de `Desktop/asd/cursor-deepseek/` y copiados a este directorio (`launcher.ps1/.bat`, `launcher2-cloudflare.ps1/.bat`, `launcher3-cloudflare-named.ps1/.bat`, `crear-acceso-directo.ps1`, `debug-cursor.sh`). README actualizado con tabla de scripts y flujo. Cierre de la migración (REVISION-MIGRACION-2026-08-10).

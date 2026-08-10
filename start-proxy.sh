@@ -21,11 +21,17 @@ docker build -t cursor-deepseek .
 docker rm -f cursor-deepseek 2>/dev/null || true
 
 echo "Proxy en http://127.0.0.1:9000 — en otra terminal: ./start-tunnel.sh"
-# Git Bash en Windows convierte /app a C:/Program Files/Git/app sin MSYS_NO_PATHCONV
+# Git Bash en Windows convierte paths; en Linux usamos pwd normal.
 export MSYS_NO_PATHCONV=1
-ENV_HOST="$(pwd -W)"
+if ENV_HOST="$(pwd -W 2>/dev/null)" && [[ -n "${ENV_HOST}" ]]; then
+  :
+else
+  ENV_HOST="$(pwd)"
+fi
 # --env-file inyecta la key; el volumen hace que godotenv lea /app/.env (sin warning)
+# host-gateway: permite host.docker.internal desde Linux (Ollama / servicios en el host)
 docker run --rm -p 9000:9000 \
+  --add-host=host.docker.internal:host-gateway \
   --env-file .env \
   -v "${ENV_HOST}/.env:/app/.env:ro" \
   --name cursor-deepseek \
