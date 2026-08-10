@@ -18,6 +18,20 @@ expuesto via Cloudflare named tunnel.
 4. **Cursor config**: toggle OpenAI API Key ON + Override Base URL + custom models `ds-flash` / `ds-pro`
 5. **Prueba de verdad**: `docker logs -f cursor-deepseek | grep POST`
 
+## SSH y GitHub (push)
+
+Si `git push` falla con `Password authentication is not supported`,
+el repo incluye la regla `sdd-ssh-github` y la guia **[ssh-multi-cuenta.md](ssh-multi-cuenta.md)**.
+
+Resumen express:
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add ~/.ssh/id_ed25519_*
+git remote set-url origin git@github-ALIAS:USUARIO/REPO.git
+git push origin main
+```
+
 ## Estructura del directorio
 
 ```
@@ -31,6 +45,7 @@ setup/
     systemd/                 <- cursor-deepseek-proxy, tunnel, target, ollama
     Cursor-DeepSeek.desktop  <- launcher unificado (menu derecho)
     cloudflared-config.yml.template
+  ssh-multi-cuenta.md         <- patron multi-cuenta GitHub
   windows/
     README.md                <- guia paso a paso Windows
 ```

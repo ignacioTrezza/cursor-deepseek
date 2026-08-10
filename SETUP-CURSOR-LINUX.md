@@ -144,3 +144,6 @@ Referencias: `SETUP-CURSOR-ES.md` (bitácora Windows + problemas históricos),
   desktop launcher, cloudflared template, install.sh). Rule `sdd-setup-onboarding`
   y skill `setup-deepseek` para onboarding automatico desde Cursor. Paquete `setup/windows/`
   con guia y referencias a launchers legacy. `docker-compose.yml` agregado.
+- 2026-08-10: Documentado **patron SSH multi-cuenta** en `setup/ssh-multi-cuenta.md`.
+  Rule `sdd-ssh-github.mdc` para diagnostico automatico de fallos de autenticacion git.
+  Migracion de HTTPS a SSH aplicada en `cursor-deepseek`.
