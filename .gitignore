@@ -1,1 +1,33 @@
 .env
+
+# SDD local (ADR 010): specs centralizadas en ~/sdd_starter/proyectos/
+documentacion/
+
+# ===== SDD local-only (ADR 010) — instalacion local, no versionar =====
+# Specs y toolchain centralizadas en ~/sdd_starter. No pushear nada de esto.
+.cursor/
+.cursorrules
+.sdd-version
+SPEC_PIN
+doc-viewer.config.json
+registry.template.json
+sdd-multi.template.json
+documentacion/
+sdd_starter/
+tools/bootstrap-sdd.mjs
+tools/orchestrate-multi.mjs
+tools/upgrade-all.mjs
+tools/upgrade-portal.mjs
+tools/upgrade-sdd.mjs
+tools/validate-ids.mjs
+tools/validate-matriz.mjs
+tools/validate-registry.mjs
+tools/validate-version-header.mjs
+tools/install-hooks.sh
+tools/sync-global-sdd.sh
+tools/mcp-specs/
+tools/ingesta/
+tools/skills/
+tools/hooks/
+.github/workflows/sdd-dod.yml
+.github/workflows/deploy-docs.yml
