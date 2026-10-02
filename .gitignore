@@ -8,6 +8,7 @@ documentacion/
 .cursor/
 .cursorrules
 .sdd-version
+.sdd-version.bak
 SPEC_PIN
 doc-viewer.config.json
 registry.template.json
