@@ -21,7 +21,7 @@ expuesto via Cloudflare named tunnel.
 ## SSH y GitHub (push)
 
 Si `git push` falla con `Password authentication is not supported`,
-el repo incluye la regla `sdd-ssh-github` y la guia **[ssh-multi-cuenta.md](ssh-multi-cuenta.md)**.
+el repo incluye la guia **[ssh-multi-cuenta.md](ssh-multi-cuenta.md)**.
 
 Resumen express:
 
@@ -52,10 +52,10 @@ setup/
 
 ## Si no sabes por donde arrancar
 
-Desde Cursor (Agent mode), el repo incluye una regla y una skill que detectan la plataforma
-y te guian automaticamente. Simplemente abri el repo en Cursor y pedi:
+Desde Cursor (Agent mode), el repo incluye una skill que detecta la plataforma
+y te guia automaticamente. Simplemente abri el repo en Cursor y pedi:
 
-- "Configura cursor-deepseek en esta maquina" (la rule `sdd-setup-onboarding` se activa)
+- "Configura cursor-deepseek en esta maquina"
 - O usa el comando `/setup-deepseek` (la skill)
 
 La skill verifica prerequisitos, guia en la creacion del `.env`, instala servicios y hace el smoke test.
@@ -67,4 +67,4 @@ La skill verifica prerequisitos, guia en la creacion del `.env`, instala servici
 
 ## evolucion
 
-- 2026-08-10: Empaquetado BYOK con setup/linux/ y setup/windows/. Rule sdd-setup-onboarding y skill setup-deepseek para onboarding automatico desde Cursor.
+- 2026-08-10: Empaquetado BYOK con setup/linux/ y setup/windows/. Skill setup-deepseek para onboarding automatico desde Cursor.

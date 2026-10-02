@@ -1,6 +1,6 @@
 # SSH multi-cuenta GitHub
 
-Patron estandar SDD para trabajar con multiples cuentas de GitHub desde una misma maquina.
+Patron estandar para trabajar con multiples cuentas de GitHub desde una misma maquina.
 
 ## El problema
 
@@ -159,5 +159,5 @@ Host github-ignacioTrezza
 ## evolucion
 
 - 2026-08-10: Documentado patron SSH multi-cuenta como parte del empaquetado BYOK.
-  Rule `sdd-ssh-github.mdc` creada para diagnostico automatico. Agregado a `setup/README.md`.
-- 2026-10-02: Saneado (ADR 010): removido el nombre real de la org cliente (`electron-group`) y el ejemplo del portal (`sdd-portal`) de los ejemplos de remotes; reemplazados por placeholders genericos.
+  Agregado a `setup/README.md`.
+- 2026-10-02: Generalizados los ejemplos de remotes de cliente (organizacion y repo de ejemplo) a placeholders genericos.
