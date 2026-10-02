@@ -61,7 +61,7 @@ Host github-peritando
   IdentityFile ~/.ssh/id_ed25519_peritando
   IdentitiesOnly yes
 
-# Cuenta cliente (electron-group)
+# Cuenta cliente (ej: tercero/consultora)
 Host github-electron
   HostName github.com
   User git
@@ -90,7 +90,7 @@ ssh-add ~/.ssh/id_ed25519_cliente
 ```bash
 ssh -T git@github.com              # "Hi personal-user!"
 ssh -T git@github-peritando        # "Hi peritando-bot!"
-ssh -T git@github-electron         # "Hi electron-group-user!"
+ssh -T git@github-electron         # "Hi cliente-user!"
 ```
 
 ### 6. Configurar remotes por repo
@@ -105,8 +105,8 @@ cd ~/Proyectos/peritando
 git remote set-url origin git@github-peritando:peritando/peritando.git
 
 # Repos de cliente -> Host github-electron
-cd ~/Proyectos/sdd-portal
-git remote set-url origin git@github-electron:electron-group/sdd-portal.git
+cd ~/Proyectos/cliente-ejemplo
+git remote set-url origin git@github-electron:cliente-org/cliente-repo.git
 ```
 
 El formato es: `git@` + **alias del Host** + `:` + **usuario/repo.git**.
@@ -160,3 +160,4 @@ Host github-ignacioTrezza
 
 - 2026-08-10: Documentado patron SSH multi-cuenta como parte del empaquetado BYOK.
   Rule `sdd-ssh-github.mdc` creada para diagnostico automatico. Agregado a `setup/README.md`.
+- 2026-10-02: Saneado (ADR 010): removido el nombre real de la org cliente (`electron-group`) y el ejemplo del portal (`sdd-portal`) de los ejemplos de remotes; reemplazados por placeholders genericos.
