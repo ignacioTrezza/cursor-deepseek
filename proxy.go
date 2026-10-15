@@ -398,7 +398,7 @@ func handlePassthrough(w http.ResponseWriter, r *http.Request, targetURL string)
 		return
 	}
 
-	log.Printf("Body → %s", truncateBytes(modifiedBody, 400))
+	log.Printf("→ request model=%v bytes=%d", reqMap["model"], len(modifiedBody))
 
 	// Forward to DeepSeek
 	proxyReq, err := http.NewRequest(r.Method, targetURL, bytes.NewReader(modifiedBody))
@@ -912,14 +912,6 @@ func readResponse(resp *http.Response) ([]byte, error) {
 		reader = flate.NewReader(resp.Body)
 	}
 	return io.ReadAll(reader)
-}
-
-func truncateBytes(b []byte, n int) string {
-	s := string(b)
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "..."
 }
 
 // ─── Dashboard / Status / Shutdown ───────────────────────────────────────────
